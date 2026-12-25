@@ -1,0 +1,154 @@
+{
+  "id": "bimmerd",
+  "title": "Bimmer'D",
+  "description": "Instrument cluster themes drawn at the display's full sharpness, each showing more in Sport and more again in Sport Plus. Needs cluster-render 0.8.11 or newer.",
+  "version": "0.1.0",
+  "vendor": "custom",
+  "loggingId": "BMRD",
+  "autostart": true,
+  "iconGlyph": "O+",
+  "mguHmi": [
+    "ID7"
+  ],
+  "signals": {
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "statusFESVehicleDynamicSwitchHMI": "rs",
+      "statusSwitchDriveDynamicSport2": "rs",
+      "statusActualValueTorque2": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "statusGearboxDrive": "s"
+    },
+    "de.bmw.infotainment.KombiIF": {
+      "statusRangeTankStatus": "rs",
+      "statusShowTimeDate": "rs"
+    },
+    "de.bmw.infotainment.misc.MDrive": {
+      "dataDisplayGearbox": "s",
+      "controlDisplayMSystems": "rs",
+      "_optional": "S or M next to the gear; an M car's drive mode"
+    },
+    "de.bmw.infrastructure.EnvironmentalInformation": {
+      "ExteriorTemperature": "s"
+    },
+    "de.bmw.infrastructure.VehicleCondition": {
+      "VehicleCondition": "s",
+      "_optional": "the car switching off: nothing new is drawn while it does"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "menu",
+      "title": "Bimmer'D",
+      "settings": true,
+      "items": [
+        [
+          "text",
+          "STATUS",
+          "Starting"
+        ]
+      ]
+    }
+  ],
+  "settings": [
+    {
+      "key": "look",
+      "label": "Theme",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Off (BMW's own cluster)"
+        ],
+        [
+          "mperf",
+          "M Sport"
+        ],
+        [
+          "paddock",
+          "Paddock"
+        ],
+        [
+          "circuit",
+          "Circuit"
+        ],
+        [
+          "livery",
+          "Livery"
+        ],
+        [
+          "pitwall",
+          "Pitwall"
+        ],
+        [
+          "apex",
+          "Apex"
+        ],
+        [
+          "meridian",
+          "Meridian"
+        ],
+        [
+          "horizon",
+          "Horizon"
+        ],
+        [
+          "strata",
+          "Strata"
+        ],
+        [
+          "vanta",
+          "Vanta"
+        ],
+        [
+          "tourer",
+          "Tourer"
+        ],
+        [
+          "retro",
+          "Retro"
+        ],
+        [
+          "nocturne",
+          "Nocturne"
+        ]
+      ]
+    },
+    {
+      "key": "units",
+      "label": "Units",
+      "type": "choice",
+      "default": "us",
+      "options": [
+        [
+          "us",
+          "mph, °F, psi"
+        ],
+        [
+          "metric",
+          "km/h, °C, bar"
+        ]
+      ]
+    },
+    {
+      "key": "autoStart",
+      "label": "Start with the car",
+      "type": "bool",
+      "default": true
+    }
+  ],
+  "config": {
+    "target": "panel",
+    "socketPath": "/dev/shm/cluster-render/render.sock",
+    "tankLitres": 59
+  }
+}

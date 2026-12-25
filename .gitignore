@@ -1,0 +1,5 @@
+# build output and the BMW oap-sdk (not redistributable: the Store makes it on the car)
+dist/
+oap-sdk/
+*.log
+__pycache__/

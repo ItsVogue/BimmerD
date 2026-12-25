@@ -1,0 +1,10 @@
+Bimmer'D - third-party notices
+==================================
+
+- MGU App Kit by cauliflowermossgrape (kit/, MIT, kit/LICENSE), in the copy JittersCluster and bimmer-lab ship.
+- cluster_render_client.js by Robert Nisipeanu (robertnisipeanu/idrive-apps, native/cluster-render/js), MPL-2.0,
+  unchanged. The service it talks to, cluster-render, is installed on its own from the MGU Store.
+- Which vehicle signals to read and how they are scaled: facts from the MGU App Kit (kit/runtime/car.js) and
+  bimmer-lab's Cluster Themes (shared/hud.js, shared/vehicle_state.js), both MIT. No code of theirs is in the app.
+- Fonts, baked into the art: Barlow, Barlow Condensed and Barlow Semi Condensed (The Barlow Project Authors),
+  Michroma, Orbitron and DSEG, all under the SIL Open Font License 1.1.
