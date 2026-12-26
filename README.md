@@ -6,6 +6,8 @@ Drawn at the panel's full 1920x720, each showing more in Sport and more again in
 **Beta: this version has been tested on a PC simulator only and has not yet run on a car.** Try it
 parked first.
 
+![M Sport](screenshots/mperf.jpg)
+
 ## What you need
 
 - A BMW with iDrive 7 (MGU head unit) that already has the MGU Store on it.
@@ -32,7 +34,65 @@ service menu, lists and assist view). BMW's map is kept by three themes only: Ho
 The other ten always cover it. A fresh install starts Off, so nothing changes on the cluster until a theme
 is chosen.
 
+![The app's page on the centre screen](screenshots/app.jpg)
+
 Only one app can redraw the cluster at a time: set other cluster theme apps to Off first.
+
+## The themes
+
+Pictures from the PC simulator, each in Sport Plus. BMW's own strip along the bottom of the panel is left out.
+
+### M Sport
+
+![M Sport](screenshots/mperf.jpg)
+
+### Paddock
+
+![Paddock](screenshots/paddock.jpg)
+
+### Circuit
+
+![Circuit](screenshots/circuit.jpg)
+
+### Livery
+
+![Livery](screenshots/livery.jpg)
+
+### Pitwall
+
+![Pitwall](screenshots/pitwall.jpg)
+
+### Apex
+
+![Apex](screenshots/apex.jpg)
+
+### Meridian
+
+![Meridian](screenshots/meridian.jpg)
+
+### Horizon
+
+![Horizon](screenshots/horizon.jpg)
+
+### Strata
+
+![Strata](screenshots/strata.jpg)
+
+### Vanta
+
+![Vanta](screenshots/vanta.jpg)
+
+### Tourer
+
+![Tourer](screenshots/tourer.jpg)
+
+### Retro
+
+![Retro](screenshots/retro.jpg)
+
+### Nocturne
+
+![Nocturne](screenshots/nocturne.jpg)
 
 ## Safety
 
