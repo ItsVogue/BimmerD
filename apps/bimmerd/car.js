@@ -6,14 +6,18 @@
  *   const car = new Car(log, { tankLitres: 59 });
  *   car.watches()     { interface: { field: handler } } for the kit's signals.watch()
  *   car.feed(interface, field, value)    the same, by hand (the tests and the bench)
- *   car.state(units)  -> { speedKmh, rpm, gear, mode, units, oilC, coolantC, boostBar, fuel, rangeKm, time,
- *                          outsideC, powerKw, have }
+ *   car.prefs(get)    -> the driver's choices from the app's settings (get(key)), 'Auto' resolved from the car:
+ *                        { units 'us'|'metric' (speed and distance), temp 'f'|'c', pressure 'psi'|'bar',
+ *                          clock '12'|'24', sweep, keep { map 'off'|'auto'|'always', warnings, service, lists } }
+ *   car.state(prefs)  -> { speedKmh, rpm, gear, mode, units, temp, pressure, clock, keep, oilC, coolantC, boostBar,
+ *                          fuel, rangeKm, time, outsideC, powerKw, have }     (prefs may also be 'us' or 'metric')
  *   car.vehicle()     -> 'free' | 'hold' | 'drop': whether the cluster may be drawn on now
  *
  * Signals, scalings and enum values are the ones the working cluster apps use (cauliflowermossgrape's MGU App Kit
  * kit/runtime/car.js and bimmer-lab's shared/hud.js, both MIT): facts taken from them, the code here is ours.
  * What cars were seen to do wrong is handled here, so a theme never has to:
- *   - a value marked invalid (65535, 255, 4095) is not a reading: the last good one stays;
+ *   - a value marked invalid (65535, 255, 4095) is not a reading: the last good one stays for two seconds, then
+ *     the reading counts as missing, as one never sent does (state().have; themes print dashes for it);
  *   - the speed can read over 400 km/h for a moment while the car wakes: ignored;
  *   - the fuel level comes in litres: turned into a share of the tank;
  *   - the head unit's own clock is not the car's time: the time is the one the cluster itself shows;
@@ -30,8 +34,43 @@ const KOMBI = 'de.bmw.infotainment.KombiIF';
 const MDRIVE = 'de.bmw.infotainment.misc.MDrive';
 const ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
 const VCOND = 'de.bmw.infrastructure.VehicleCondition';
+const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle';
+const LIGHT = 'de.bmw.body.Light';
+const Native = require('./native.js').Native;
+
+/* The units the car itself is set to show. Numbers as other apps read them (the kit's car_vitals and live_data,
+ * bimmer-lab's hud.js): temperature 1 C, 2 F; pressure 1 bar, 2 kPa, 3 psi; on-board computer speed 1 km/h, 2 mph.
+ * Names are matched loosely, as their spellings on this car are not known. kPa is shown as bar. */
+function tempUnitOf(x) {
+    const v = enumOf(x);
+    if (isNum(v)) return v === 1 ? 'c' : v === 2 ? 'f' : null;
+    return typeof v !== 'string' ? null : /FAHRENHEIT|^F$|_F$/.test(v) ? 'f' : /CELSIUS|^C$|_C$/.test(v) ? 'c' : null;
+}
+function pressureUnitOf(x) {
+    const v = enumOf(x);
+    if (isNum(v)) return v === 1 || v === 2 ? 'bar' : v === 3 ? 'psi' : null;
+    return typeof v !== 'string' ? null : /PSI/.test(v) ? 'psi' : /BAR|KPA/.test(v) ? 'bar' : null;
+}
+function speedUnitOf(x) {
+    const v = enumOf(x);
+    if (isNum(v)) return v === 1 ? 'metric' : v === 2 ? 'us' : null;
+    return typeof v !== 'string' ? null : /MPH|MLS/.test(v) ? 'us' : /KM/.test(v) ? 'metric' : null;
+}
+/** The three units of a "Units" choice; null where the car's own setting decides (Auto, or a value not known). */
+const UNIT_SETS = {
+    us: { units: 'us', temp: 'f', pressure: 'psi' },
+    metric: { units: 'metric', temp: 'c', pressure: 'bar' },
+    uk: { units: 'us', temp: 'c', pressure: 'bar' },
+};
+/** hh:mm for a 24-hour clock, h:mm for a 12-hour one (no am / pm: not every theme's letters have them). */
+function clockText(hh, mi, clock) {
+    const m = (mi < 10 ? '0' : '') + mi;
+    if (clock === '12') return (hh % 12 || 12) + ':' + m;
+    return (hh < 10 ? '0' : '') + hh + ':' + m;
+}
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
+const STALE_MS = 2000;         // a reading the car has marked invalid for this long is shown as missing
 /** An enum as it comes: a number, a number in a string, or a name. */
 function enumOf(v) {
     if (typeof v === 'string') { const t = v.trim(); return /^\d+$/.test(t) ? Number(t) : t.toUpperCase(); }
@@ -80,11 +119,14 @@ function Car(log, opts) {
     this.now = o.now || Date.now;
     this.v = { rpm: 0, speedKmh: 0, oilC: 0, coolantC: 0, boostBar: 0, torqueNm: 0, fuelL: null, rangeKm: 0, outsideC: 0 };
     this.have = {};            // which readings the car has sent
+    this.bad = {};             // since when the car has marked a reading invalid, with no good value after it
     this.at = {};              // when each last came
     this.gear = undefined; this.stage = undefined; this.program = null;
     this.mode = 'comfort'; this.fesWorks = false; this.mDrive = false;
     this.clock = null;         // { ms: time of day, at: when we got it }
     this.condition = undefined; this.conditionKnown = null;
+    this.carUnits = { units: null, temp: null, pressure: null };     // what the car is set to show, once it says
+    this.native = new Native(this.now);        // BMW's own content on the cluster (native.js)
     this.warned = {};
     this.seen = 0;             // signals taken in, for the status line
 }
@@ -92,6 +134,12 @@ function Car(log, opts) {
 Car.prototype._put = function (k, v) {
     if (!isNum(v)) return;
     this.v[k] = v; this.have[k] = true; this.at[k] = this.now(); this.seen++;
+    this.bad[k] = 0;
+};
+/** The car's 'no value' marker came for reading k (yes): remembered from the first one after a good value. */
+Car.prototype._bad = function (k, yes) {
+    if (yes && !this.bad[k]) this.bad[k] = this.now();
+    return yes;
 };
 Car.prototype._once = function (key, text) {
     if (this.warned[key]) return;
@@ -105,18 +153,18 @@ Car.prototype._handlers = function () {
 
     add(CDS, 'statusEngineSpeed2', (v) => {
         const raw = v.actualValueRPMEngineCrankshaft;
-        if (!isNum(raw) || raw === 65535) return;
+        if (!isNum(raw) || self._bad('rpm', raw === 65535)) return;
         const rpm = raw * 0.25;
         if (rpm >= 0 && rpm <= 9000) self._put('rpm', rpm);
     });
     add(CDS, 'statusEngineTemperature', (v) => {
         const c = v.temperatureEngineDrive, o = v.temperatureEngineOilDrive;
-        if (isNum(c) && c !== 255) self._put('coolantC', c - 48);
-        if (isNum(o) && o !== 255) self._put('oilC', o - 48);
+        if (isNum(c) && !self._bad('coolantC', c === 255)) self._put('coolantC', c - 48);
+        if (isNum(o) && !self._bad('oilC', o === 255)) self._put('oilC', o - 48);
     });
     add(VEHICLE2, 'statusCarSpeed2', (v) => {
         const raw = v.speedVehicleCentreOfGravity;
-        if (!isNum(raw) || raw === 65535) return;
+        if (!isNum(raw) || self._bad('speedKmh', raw === 65535)) return;
         const kmh = raw * 0.015625;
         // over 400 km/h is the signal waking up, not the car
         if (kmh >= 0 && kmh <= 400) self._put('speedKmh', kmh);
@@ -150,19 +198,19 @@ Car.prototype._handlers = function () {
     });
     add(FES, 'statusSwitchDriveDynamicSport2', (v) => {
         const raw = v.displayBoostPressure;
-        if (!isNum(raw) || raw === 255) return;
+        if (!isNum(raw) || self._bad('boostBar', raw === 255)) return;
         self._put('boostBar', raw * 0.01);
     });
     add(FES, 'statusActualValueTorque2', (v) => {
         // 12 bit, 0.5 Nm a step with 0 Nm at 2047; 4095 and up is 'no value'
         const raw = v.actualValueTorqueCrankshaft;
-        if (!isNum(raw) || raw >= 4095) return;
+        if (!isNum(raw) || self._bad('torqueNm', raw >= 4095)) return;
         self._put('torqueNm', Math.max(0, raw * 0.5 - 1023.5));
     });
     add(KOMBI, 'statusRangeTankStatus', (v) => {
         const f = v.fluidLevelFuelTank, r = v.range;
-        if (isNum(f) && f >= 0 && f < 255) self._put('fuelL', f);
-        if (isNum(r) && r >= 0 && r < 4095) self._put('rangeKm', r);
+        if (isNum(f) && !self._bad('fuelL', f >= 255) && f >= 0) self._put('fuelL', f);
+        if (isNum(r) && !self._bad('rangeKm', r >= 4095) && r >= 0) self._put('rangeKm', r);
     });
     add(KOMBI, 'statusShowTimeDate', (v) => {
         // the time the cluster itself shows; the state is odd while it shows one, 15 is 'not filled in'
@@ -173,9 +221,23 @@ Car.prototype._handlers = function () {
         self.clock = { ms: ((hh * 60 + mi) * 60 + sec) * 1000, at: self.now() };
         self.have.time = true; self.seen++;
     });
+    const unit = (key, got) => {
+        if (!got || self.carUnits[key] === got) return;
+        self.carUnits[key] = got; self.have.units = true;
+        self.log.info('the car shows ' + (key === 'units' ? 'speed' : key) + ' in ' + (got === 'us' ? 'mph' : got === 'metric' ? 'km/h' : got === 'f' ? '\u00b0F' : got === 'c' ? '\u00b0C' : got));
+    };
+    add(VEHICLE, 'statusNewCurrentUnitsStatusExt', (v) => {
+        unit('temp', tempUnitOf(v.unitOfMeasurementTemperature));
+        unit('pressure', pressureUnitOf(v.unitOfMeasurementAirPressure));
+    });
+    add(KOMBI, 'statusBordcomputerAverage', (v) => {
+        unit('units', speedUnitOf(v.statusUnitOfMeasurementSpeedBC));
+    });
+    add(KOMBI, 'statusMenuCCMessage', (v) => { self.native.feedCheckControl(v); });
+    add(LIGHT, 'IndicatorSteeringColumn', (v) => { self.native.feedStalk(v && isNum(v.operationColumnStalks) ? v.operationColumnStalks : undefined); });
     add(ENV, 'ExteriorTemperature', (v) => {
         const t = v.temperatureExterior;
-        if (isNum(t) && t !== 255) self._put('outsideC', t * 0.5 - 40);
+        if (isNum(t) && !self._bad('outsideC', t === 255)) self._put('outsideC', t * 0.5 - 40);
     });
     add(VCOND, 'VehicleCondition', (v) => {
         const raw = enumOf(v.statusConditionVehicle);
@@ -236,23 +298,63 @@ Car.prototype._gearText = function () {
     return (this.program || 'D') + g;
 };
 
-Car.prototype._time = function () {
+Car.prototype._time = function (clock) {
     if (!this.clock) return '';
     const t = (this.clock.ms + (this.now() - this.clock.at)) % 86400000;
-    const hh = Math.floor(t / 3600000), mi = Math.floor(t / 60000) % 60;
-    return (hh < 10 ? '0' : '') + hh + ':' + (mi < 10 ? '0' : '') + mi;
+    return clockText(Math.floor(t / 3600000), Math.floor(t / 60000) % 60, clock);
 };
 
-/** The state a theme draws: always whole numbers and strings a theme can show, whatever the car has sent so far. */
-Car.prototype.state = function (units) {
-    const v = this.v;
-    const fuel = v.fuelL === null ? 0 : Math.max(0, Math.min(1, v.fuelL / this.tankLitres));
+/**
+ * The driver's choices, from the app's settings (get(key) -> value), as themes and the app use them.
+ *   units         'auto' (each unit as the car is set to show it; US until the car says), 'us', 'metric', 'uk'
+ *   clock         'auto' | '12' | '24'  (no signal for the car's own 12 / 24 h choice is known: auto is 24)
+ *   sweep         false: no start-up sweep
+ *   keepMap       'off' | 'auto' | 'always';  keepWarnings, keepService, keepLists: false to let a theme cover them
+ * Anything missing or not understood is the default, so a settings file from another version cannot break a theme.
+ */
+Car.prototype.prefs = function (get) {
+    const g = (k) => { try { return get ? get(k) : undefined; } catch (e) { return undefined; } };
+    const set = UNIT_SETS[g('units')] || {}, car = this.carUnits, map = g('keepMap'), clock = g('clock');
     return {
-        speedKmh: v.speedKmh, rpm: v.rpm, gear: this._gearText(), mode: this.mode, units: units === 'metric' ? 'metric' : 'us',
-        oilC: v.oilC, coolantC: v.coolantC, boostBar: v.boostBar,
-        fuel: fuel, rangeKm: v.rangeKm, time: this._time(), outsideC: v.outsideC,
-        powerKw: v.torqueNm * v.rpm / 9549.3,
-        have: this.have,
+        units: set.units || car.units || 'us', temp: set.temp || car.temp || 'f', pressure: set.pressure || car.pressure || 'psi',
+        clock: clock === '12' ? '12' : '24',
+        sweep: g('sweep') !== false,
+        keep: { map: map === 'off' || map === 'always' ? map : 'auto', warnings: g('keepWarnings') !== false,
+            service: g('keepService') !== false, lists: g('keepLists') !== false },
+    };
+};
+
+/**
+ * Which readings are real now, by their names in the state (this is state().have). A reading is missing until the
+ * car has sent it, and again once the car has marked it invalid for longer than STALE_MS with no good value since
+ * (a single invalid marker keeps the last reading, as before). A missing reading is 0 in the state, and themes
+ * print dashes for it (kit.js has()).
+ */
+Car.prototype._real = function () {
+    const now = this.now(), h = this.have, bad = this.bad;
+    const ok = (k) => h[k] === true && !(bad[k] && now - bad[k] > STALE_MS);
+    return { speedKmh: ok('speedKmh'), rpm: ok('rpm'), gear: h.gear === true, mode: h.mode === true,
+        oilC: ok('oilC'), coolantC: ok('coolantC'), boostBar: ok('boostBar'), fuel: ok('fuelL'), rangeKm: ok('rangeKm'),
+        time: h.time === true, outsideC: ok('outsideC'), powerKw: ok('torqueNm') && ok('rpm') };
+};
+
+/** The state a theme draws: always whole numbers and strings a theme can show, whatever the car has sent so far.
+ *  p: what prefs() gave, or just 'us' / 'metric' (temperature and pressure then follow the speed's unit). */
+Car.prototype.state = function (p) {
+    const v = this.v, have = this._real();
+    const fuel = !have.fuel ? 0 : Math.max(0, Math.min(1, v.fuelL / this.tankLitres));
+    const o = p && typeof p === 'object' ? p : {};
+    const units = (o.units || p) === 'metric' ? 'metric' : 'us', k = o.keep || {};
+    return {
+        speedKmh: have.speedKmh ? v.speedKmh : 0, rpm: have.rpm ? v.rpm : 0, gear: this._gearText(), mode: this.mode, units: units,
+        temp: o.temp === 'f' || o.temp === 'c' ? o.temp : units === 'us' ? 'f' : 'c',
+        pressure: o.pressure === 'psi' || o.pressure === 'bar' ? o.pressure : units === 'us' ? 'psi' : 'bar',
+        clock: o.clock === '12' ? '12' : '24',
+        keep: { map: k.map === 'off' || k.map === 'always' ? k.map : 'auto', warnings: k.warnings !== false, service: k.service !== false, lists: k.lists !== false },
+        oilC: have.oilC ? v.oilC : 0, coolantC: have.coolantC ? v.coolantC : 0, boostBar: have.boostBar ? v.boostBar : 0,
+        fuel: fuel, rangeKm: have.rangeKm ? v.rangeKm : 0, time: this._time(o.clock), outsideC: have.outsideC ? v.outsideC : 0,
+        powerKw: have.powerKw ? v.torqueNm * v.rpm / 9549.3 : 0,
+        have: have,
     };
 };
 
@@ -271,7 +373,9 @@ Car.SIGNALS = (function () {
     s[VEHICLE2] = { statusCarSpeed2: 'rs' };
     s[FES] = { statusFESVehicleDynamicSwitchHMI: 'rs', statusSwitchDriveDynamicSport2: 'rs', statusActualValueTorque2: 'rs' };
     s[VINFO] = { statusGearboxDrive: 's' };
-    s[KOMBI] = { statusRangeTankStatus: 'rs', statusShowTimeDate: 'rs' };
+    s[KOMBI] = { statusRangeTankStatus: 'rs', statusShowTimeDate: 'rs', statusBordcomputerAverage: 'rs', statusMenuCCMessage: 'rs' };
+    s[LIGHT] = { IndicatorSteeringColumn: 's', _optional: 'the trip button held: the theme steps aside for BMW\'s service menu' };
+    s[VEHICLE] = { statusNewCurrentUnitsStatusExt: 'rs' };
     s[MDRIVE] = { dataDisplayGearbox: 's', controlDisplayMSystems: 'rs', _optional: 'S or M next to the gear; an M car\'s drive mode' };
     s[ENV] = { ExteriorTemperature: 's' };
     s[VCOND] = { VehicleCondition: 's', _optional: 'the car switching off: nothing new is drawn while it does' };
@@ -279,5 +383,6 @@ Car.SIGNALS = (function () {
 }());
 Car.modeOf = modeOf;
 Car.gearOf = gearOf;
+Car.clockText = clockText;
 
 module.exports = Car;

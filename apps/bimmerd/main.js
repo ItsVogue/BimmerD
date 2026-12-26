@@ -2,7 +2,9 @@
 /**
  * Bimmer'D on the car: the entry the MGU App Kit runs.
  *
- * The centre screen is one native list: the theme, the units, start with the car, and a status line. Everything
+ * The centre screen is one native list: a status line, then the theme, units, clock, start with the car, start-up
+ * sweep and the four "BMW ..." rows (tools/package.py). The kit saves them and shows the list; runner.js reads them
+ * through get() on every tick (car.js prefs()), so a change shows at once without a listener. Everything
  * else is on the instrument cluster. The app keeps drawing after its page is closed, and with "Start with the car"
  * it draws without the page ever being opened (app.json "autostart").
  *

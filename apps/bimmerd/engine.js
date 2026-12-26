@@ -87,6 +87,24 @@ Engine.prototype.start = function (build) {
     this.cr.connect();
 };
 
+/** Opens (r = {x, y, w, h}) or closes (r = null) one window through every layer of ours, so BMW's own picture
+ *  shows there. id 0..7. False when the service cannot cut windows (older than 0.8.19): the caller steps aside. */
+Engine.prototype.cutout = function (id, r) {
+    if (!this.cuts) this.cuts = {};
+    const key = r ? [r.x, r.y, r.w, r.h].join(',') : '';
+    if ((this.cuts[id] || '') === key) return !!this.cr.cuts;
+    this.cuts[id] = key;
+    this.cr.cutout(this.target, r, id);
+    return !!this.cr.cuts;
+};
+
+/** Asks the service for its status text (BMW's slot table is in it); fn(text) gets each answer. */
+Engine.prototype.status = function (fn) {
+    if (!this.statusFn) { const self = this; this.cr.on('status', function (text) { try { self.statusFn(String(text || '')); } catch (err) { self.log('status: ' + (err && err.message)); } }); }
+    this.statusFn = fn;
+    if (this.cr.ready) this.cr.status();
+};
+
 Engine.prototype.channel = function (v0) {
     const v = [].concat(v0);
     const c = new Channel(this, v.length, v);

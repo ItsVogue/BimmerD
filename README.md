@@ -26,8 +26,10 @@ This repository is generated (tools/package.py in the app's development folder):
 
 ## On the centre screen
 
-One list: the theme (or Off, BMW's own cluster), the units, and whether it starts with the car. A fresh
-install starts Off, so nothing changes on the cluster until a theme is chosen.
+One list: the theme (or Off, BMW's own cluster), units (Auto follows the car's own), the clock, start with the
+car, the start-up sweep, and which of BMW's own displays a theme should leave room for (map, warnings and messages,
+service menu, lists and assist view). A fresh install starts Off, so nothing changes on the cluster until a theme
+is chosen.
 
 Only one app can redraw the cluster at a time: set other cluster theme apps to Off first.
 
@@ -42,7 +44,9 @@ Only one app can redraw the cluster at a time: set other cluster theme apps to O
 
 - Readings come from the car's signal service; a reading the car does not provide shows 0.
 - Fuel percentage assumes a 59 litre tank (BMW 3 Series G20).
-- Miles or kilometres is a setting in the app; it does not follow the car's own unit setting.
+- Units "Auto" reads the car's own unit settings; until the car reports them it shows mph, °F and psi.
+- Clock "Auto" is 24-hour: the car's own 12 / 24 hour choice is not readable yet.
+- The four "BMW ..." rows are saved and passed to the themes, but no theme changes its picture for them yet.
 
 ## Credits
 

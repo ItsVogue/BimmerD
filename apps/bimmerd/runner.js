@@ -9,7 +9,9 @@
  *   app.status()          one line for the centre screen
  *   app.stop();
  *
- * Settings read through get(): 'theme' (a theme's id or 'off'), 'units' ('us' | 'metric').
+ * Settings read through get(): 'theme' (a theme's id or 'off'), and the driver's choices Car.prefs() reads on every
+ * tick, so a change shows at once: 'units', 'clock', 'keepMap', 'keepWarnings', 'keepService', 'keepLists'; 'sweep'
+ * counts when a theme is next built.
  *
  * What keeps this safe on a car (an app that exits twice is uninstalled; a cluster service that dies with a layer
  * just made counts it against the app):
@@ -30,6 +32,7 @@ const path = require('path');
 const TICK_MS = 50;
 const TRIAL_MS = 10000;
 const FAILS = 3;
+const SLOTS_MS = 250;         // how often BMW's slot table is asked for while a theme is up
 
 function App(o) {
     this.engine = o.engine; this.themes = o.themes; this.car = o.car;
@@ -43,6 +46,8 @@ function App(o) {
     this.trialAt = 0;
     this.timer = null;
     this.note = '';
+    this.aside = '';           // why the theme is off for BMW's own content, or ''
+    this.slotsAt = 0;
     const left = this._readTrial();
     if (left) {
         this.locked[left] = 'was up when the app or the cluster stopped';
@@ -68,6 +73,11 @@ App.prototype._writeTrial = function (theme) {
     } catch (e) { this.log.warn('trial file: ' + (e && e.message || e)); }
 };
 
+/** Opens or closes a window through the theme; false when the display service cannot. */
+App.prototype._cut = function (id, r) {
+    return typeof this.engine.cutout === 'function' ? this.engine.cutout(id, r) : false;
+};
+
 /** The theme to show now: null for none. */
 App.prototype._want = function () {
     const id = this.get('theme');
@@ -83,12 +93,14 @@ App.prototype._down = function (why) {
     this._guard('clear', () => this.engine.clear());
     this.shown = null; this.update = null; this.trialAt = 0;
     this._writeTrial(null);
+    this._guard('windows', () => { for (let i = 0; i < 2; i++) this._cut(i, null); });
 };
 
 App.prototype._up = function (id) {
     this._writeTrial(id);
     this.fails = 0;
     let update = null;
+    this.engine.noSweep = this.get('sweep') === false;         // "Start-up sweep" off (kit.js sweep())
     try { update = this.themes[id].build(this.engine); }
     catch (e) {
         this.log.error('theme ' + id + ' failed to build: ' + (e && e.stack || e));
@@ -104,11 +116,28 @@ App.prototype._up = function (id) {
 App.prototype._tick = function () {
     if (!this.ready) return;
     const want = this._want(), veh = this.car.vehicle();
-    if (this.shown !== null && (veh === 'drop' || want !== this.shown)) this._down(veh === 'drop' ? 'the car is off' : 'another theme chosen');
-    if (this.shown === null && want !== null && veh === 'free') this._up(want);
+    // BMW's own content (native.js): windows through the theme, or the theme off while BMW shows what has no known place
+    const prefs = this.car.prefs(this.get), nat = this.car.native;
+    let bmw = null;
+    if (nat && want !== null) {
+        if (this.engine.status && Date.now() - this.slotsAt >= SLOTS_MS) { this.slotsAt = Date.now(); this.engine.status((text) => nat.feedStatus(text)); }
+        const th = this.themes[want];
+        bmw = nat.decide(prefs.keep, th && th.map ? th.map : null);
+    }
+    const aside = bmw && bmw.aside ? bmw.why : '';
+    if (aside !== this.aside) { this.aside = aside; this.log.info(aside ? 'stepping aside for BMW: ' + aside : 'BMW content gone: theme back'); }
+    if (this.shown !== null && (veh === 'drop' || want !== this.shown || aside)) this._down(veh === 'drop' ? 'the car is off' : aside ? 'BMW ' + aside : 'another theme chosen');
+    if (this.shown === null && want !== null && veh === 'free' && !aside) this._up(want);
     if (this.shown === null || !this.update) return;
+    if (bmw) {
+        let can = true;
+        Object.keys(bmw.cuts).forEach((id) => { if (!this._cut(+id, bmw.cuts[id]) && bmw.cuts[id]) can = false; });
+        if (!can) { this._down('BMW content, and this display service cannot open windows'); return; }
+    }
     try {
-        this.update(this.car.state(this.get('units')));
+        const st = this.car.state(prefs);
+        st.bmw = { map: !!(bmw && bmw.map), warning: !!(bmw && bmw.warning) };      // what shows through, for the theme to make room
+        this.update(st);
         this.fails = 0;
         if (this.trialAt && Date.now() - this.trialAt > TRIAL_MS) {
             this.trialAt = 0; this._writeTrial(null);
@@ -151,6 +180,7 @@ App.prototype.status = function () {
     if (!this.ready) return 'Waiting for the display service (cluster-render)';
     if (id && this.locked[id]) return 'Theme locked: ' + this.locked[id] + '. Choose another theme';
     if (!id || id === 'off') return 'Off: BMW\'s own cluster';
+    if (this.shown === null && this.aside) return 'Paused for BMW\'s ' + this.aside;
     if (this.shown === null) return this.car.vehicle() === 'free' ? 'Starting' : 'Waiting for the ignition';
     return 'Showing, ' + this.car.text();
 };

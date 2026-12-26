@@ -28,7 +28,16 @@
     },
     "de.bmw.infotainment.KombiIF": {
       "statusRangeTankStatus": "rs",
-      "statusShowTimeDate": "rs"
+      "statusShowTimeDate": "rs",
+      "statusBordcomputerAverage": "rs",
+      "statusMenuCCMessage": "rs"
+    },
+    "de.bmw.body.Light": {
+      "IndicatorSteeringColumn": "s",
+      "_optional": "the trip button held: the theme steps aside for BMW's service menu"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle": {
+      "statusNewCurrentUnitsStatusExt": "rs"
     },
     "de.bmw.infotainment.misc.MDrive": {
       "dataDisplayGearbox": "s",
@@ -127,21 +136,93 @@
       "key": "units",
       "label": "Units",
       "type": "choice",
-      "default": "us",
+      "default": "auto",
       "options": [
         [
+          "auto",
+          "Auto (as set in the car)"
+        ],
+        [
           "us",
-          "mph, °F, psi"
+          "US: mph, °F, psi"
         ],
         [
           "metric",
-          "km/h, °C, bar"
+          "Metric: km/h, °C, bar"
+        ],
+        [
+          "uk",
+          "UK: mph, °C, bar"
+        ]
+      ]
+    },
+    {
+      "key": "clock",
+      "label": "Clock",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "Auto"
+        ],
+        [
+          "12",
+          "12-hour"
+        ],
+        [
+          "24",
+          "24-hour"
         ]
       ]
     },
     {
       "key": "autoStart",
       "label": "Start with the car",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "sweep",
+      "label": "Start-up sweep",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "keepMap",
+      "label": "BMW map",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "off",
+          "Off"
+        ],
+        [
+          "auto",
+          "When BMW shows it"
+        ],
+        [
+          "always",
+          "Always"
+        ]
+      ]
+    },
+    {
+      "key": "keepWarnings",
+      "label": "BMW warnings and messages",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "keepService",
+      "label": "BMW service menu",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "keepLists",
+      "label": "BMW lists and assist view",
       "type": "bool",
       "default": true
     }

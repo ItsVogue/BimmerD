@@ -6,6 +6,9 @@
  * side. Comfort shows six wide pads, Sport ten with the shift lamps, Sport Plus twelve. The lamp bar's housing is
  * there in every mode; its lamps light from Sport. The wings sweep once when the theme comes up, keep a marker at
  * the last peak and beat red at the mode's red point; the binnacle's light flares when the gear changes.
+ * With BMW's map up (s.bmw.map) the binnacle is the map's frame: the window lies inside its stitching, and the gear
+ * and the speed move out to a large metal-framed pad at the head of each side, still the two largest things on the
+ * panel. Under them Comfort has four readings, Sport six, Sport Plus eight.
  * Static art: tools/bake.py mperf_art(). Plain Node 8.
  */
 const k = require('./draw.js');
@@ -79,15 +82,33 @@ function lamps(e, val, show, flash) {
     return ref;
 }
 
+/* BMW's map: inside the binnacle's inner stitching, which is clear from y 286 to 601 and leans in from 560..1358 at
+ * the top to 615..1303 at the foot. It cannot be taller: the wings' numerals end at y 244 just over the binnacle, and
+ * BMW draws no map below y 600. */
+const MAP = { x: 620, y: 294, w: 680, h: 300 };
+/* The pads with the map up are sheets of their own, baked as levels 3, 4 and 5 (tools/bake.py mperf_art(), mlevel):
+ * a large metal-framed pad at the head of each zone for the gear and the speed (face bc_gt, digits 115 px), two rows
+ * of readings under it. k.mperfTiles shows each at its level; only the binnacle needs telling to stay. */
+const WITH_MAP = { '012': 'keep' };     // its gear, stripes and speed lie wholly inside the window
+
+/* The binnacle's middle going dark before the window opens in it (the app says so about 0.4 s ahead) and lighting
+ * again once it has closed: a plain dark pane over where the hole is cut, over the gear, the stripes and the speed. */
+const BLIND_FS = k.COMMON + [
+    'uniform float u_a;',
+    'void main(){gl_FragColor=vec4(dither(mix(vec3(0.030,0.033,0.040),vec3(0.012,0.013,0.016),v_uv.y)),u_a);}',
+].join('\n');
+
 function build(e) {
     const accent = e.channel(MODES.comfort.accent), rv = k.revs(e), flare = k.pulse(e, 0.30);
     cloth(e, accent);
     k.decor(e, 'mperf_nums', [0.62, 0.66, 0.72], 0.95, 3);
     k.glow(e, 'mperf_glow', { row: 'gear', col: accent, show: flare, z: 5 });
     ['mperf_rev_l', 'mperf_rev_r'].forEach((n) => k.revBand(e, n, rv.val, rv.rp, { off: 0.30, peak: rv.peak, flash: rv.flash, glow: 1.3 }));
-    const lv = k.levels(e);
-    k.tiles(e, 'mperf', lv, PAL);
-    lv.part('12', (show) => { lamps(e, rv.shift, show, rv.flash); });
+    const lv = k.levels(e);         // 0..2: comfort, sport, sport plus; 3..5: the same with BMW's map up
+    k.mperfTiles(e, 'mperf', lv, PAL, { map: WITH_MAP });
+    lv.part('1245', (show) => { lamps(e, rv.shift, show, rv.flash); });
+    lv.part('345', (show) => { show.link(e.effect({ x: MAP.x, y: MAP.y, w: MAP.w, h: MAP.h, z: 15, fs: BLIND_FS }), 'u_a'); });
+    const frame = k.windowFrame(e, MAP, accent);
     const mode = k.at(e, 'cap', 960, 199, 300, { color: MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10 });
     mode.tinted = true;
     const setMode = k.modes(accent, mode, MODES), der = k.derive();
@@ -96,9 +117,11 @@ function build(e) {
         rv.set(s.rpm, s.mode);
         flare.show(s.gear);
         setMode(s.mode);
-        lv.set(k.levelOf(s.mode));
+        const map = !!(s.bmw && s.bmw.map);
+        frame.to(map ? 1 : 0, 380);
+        lv.set(k.levelOf(s.mode) + (map ? 3 : 0));
         lv.update(s, r, d);
     };
 }
 
-module.exports = { build: build, name: 'M Sport' };
+module.exports = { build: build, name: 'M Sport', map: MAP };
