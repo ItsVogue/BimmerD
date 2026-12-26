@@ -16,7 +16,7 @@ This app does not unlock a head unit and does not change the car's software. It 
 ## Install
 
 1. On the car, open the MGU Store and go to its sources.
-2. Add this repository as a source: `OWNER/REPO` (the two names in this page's address).
+2. Add this repository as a source: `ItsVogue/Bimmerd`.
 3. Find Bimmer'D in the Store's list and install it.
 4. With the car parked, open Bimmer'D from Apps and pick a theme.
 
