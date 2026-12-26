@@ -190,7 +190,7 @@
     },
     {
       "key": "keepMap",
-      "label": "BMW map",
+      "label": "BMW map (3 themes)",
       "type": "choice",
       "default": "auto",
       "options": [
