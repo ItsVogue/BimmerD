@@ -2,48 +2,41 @@
 /**
  * page.js - Bimmer'D's own page on the centre display (a kit canvas screen, 1600 x 520).
  *
- * One job: pick a theme. Fifteen cells, five across: Off (BMW's own cluster), the thirteen themes each with its
- * picture, and a status cell. A tap, or the controller pressed on a cell, saves the choice as the setting "look";
- * runner.js reads it at its next tick and the cluster changes. Everything else (units, clock, start with the car,
- * the start-up sweep and what of BMW's own to keep) is in the kit's settings sheet, opened by the page's Settings (the kit draws the header: title, Settings, badges).
+ * One job: pick a theme. Left, a large picture of the theme that is showing, its name and what the app is doing.
+ * Right, every theme by name in two columns, Off (BMW's own cluster) first. A tap, or the controller pressed on a
+ * name, saves the choice as the setting "look"; runner.js reads it at its next tick and the cluster changes.
+ * Everything else (units, clock, start with the car, the start-up sweep and what of BMW's own to keep) is in the
+ * kit's settings sheet, opened by the page's Settings (the kit draws the header: title, Settings, badges).
  *
- * Pictures: previews.js (tools/previews.py), one small RGBA picture a theme, inflated when first drawn and handed
- * to the kit as a pixel image (record.js setImage). Drawn at its own size: the kit scales to the nearest pixel.
+ * Pictures: pv/ (tools/previews.py), one RGBA picture a theme at the size it has on the display (the kit shows its
+ * 1600-wide canvas 1.164 times as large, and scales a picture to the nearest pixel: so 1164 wide for 1000). Only the
+ * one showing is held: it is read when first drawn and handed to the kit as a pixel image (record.js setImage).
  *
  * Nothing here may throw: a page that cannot draw leaves the cluster running. Plain Node 8 (the car's 8.16.2).
  */
-const zlib = require('zlib');
+const path = require('path');
 const G = require('./kit/gauges');
 const rec = require('./kit/record');
+const artpack = require('./artpack.js');
 
 const W = 1600, H = 520;
-const COLS = 5, CW = 296, GAP = 16, X0 = (W - COLS * CW - (COLS - 1) * GAP) / 2, Y0 = 54;
-const PAD = 4, FOOT = 38, ROW_GAP = 12;
-const BASE = 0x42440000;            // our image ids ('BD' + n): clear of the kit's own
-const C = { bg: '#07080a', card: '#14161b', cardOn: '#1b2230', line: '#ffffff14', text: '#ffffff', dim: '#8d95a3', on: '#3ddc84', accent: '#4aa3ff', warn: '#ffb020' };
-// the three themes that can keep BMW's map in a window (they export `map`)
-const MAP_NOTE = 'BMW map';
+const PIC = { x: 24, y: 56, w: 1000, h: 335 };          // the picture: 1920 x 644 at 0.52
+const LIST = { x: 1048, y: 56, w: 528, gap: 8 };        // the names: two columns
+const IMAGE = 0x42440001;           // our one image id ('BD' + 1): clear of the kit's own
+const C = { bg: '#07080a', card: '#14161b', cardOn: '#16263c', line: '#ffffff14', text: '#ffffff', soft: '#d7dbe2', dim: '#8d95a3', on: '#3ddc84', accent: '#4aa3ff' };
 
-let pictures = null;
-const cache = Object.create(null);
-let next = 0;
-/** { id, w, h } of a theme's picture, or null. */
+let read = null, size = null, held = null;
+/** Makes theme `id`'s picture the kit's image IMAGE. Returns { w, h } or null when there is none. */
 function picture(id) {
-    if (cache[id] !== undefined) return cache[id];
-    let out = null;
+    if (held === id) return size;
+    held = id;
     try {
-        if (!pictures) pictures = require('./previews.js');
-        const z = pictures.z[id];
-        if (z) {
-            const px = zlib.inflateSync(Buffer.from(z, 'base64'));
-            if (px.length === pictures.w * pictures.h * 4) {
-                out = { id: BASE + next++, w: pictures.w, h: pictures.h };
-                rec.setImage(out.id, out.w, out.h, px);
-            }
-        }
-    } catch (e) { out = null; }
-    cache[id] = out;
-    return out;
+        if (!read) { read = artpack.open(path.join(__dirname, 'pv')); size = JSON.parse(read('index.json').toString('utf8')); }
+        const px = read(id + '.rgba');
+        if (px.length !== size.w * size.h * 4) throw new Error('size');
+        rec.setImage(IMAGE, size.w, size.h, px);
+        return size;
+    } catch (e) { held = null; return null; }
 }
 
 /**
@@ -66,6 +59,13 @@ Page.prototype.start = function () {
         if (ctx.settings.onChange) ctx.settings.onChange(kick);
         if (ctx.onLayout) ctx.onLayout(kick);
         this.kick = kick;
+        // without the Store's renderer the page is a picture that takes no taps: the HMI's own two buttons step through the themes
+        const step = (d) => () => {
+            let i = 0;
+            try { const look = ctx.settings.get('look'); this.themes.forEach((t, n) => { if (t[0] === look) i = n; }); } catch (e) { /* from Off */ }
+            this.pick(this.themes[(i + d + this.themes.length) % this.themes.length][0]);
+        };
+        try { ctx.ui.onClick('BTN_PAGE', step(1)); ctx.ui.onClick('BTN_PREV', step(-1)); } catch (e) { ctx.log.warn('page: ' + (e && e.message || e)); }
         draw();
     } catch (e) { ctx.log.error('page: ' + (e && e.stack || e)); }
 };
@@ -86,40 +86,33 @@ Page.prototype.render = function () {
     cv.gradientRect(0, 0, W, bottom + 8, [[0, '#0d1017'], [0.6, C.bg], [1, C.bg]]);
     G.frame(cv, ctx.theme(), [], -1, [{ text: on ? 'ON THE CLUSTER' : 'CLUSTER OFF', color: on ? C.on : C.dim }]);
 
-    // the cells fill the page's height: three rows
-    const rows = Math.ceil((this.themes.length + 1) / COLS);
-    const ch = Math.min(150, Math.floor((bottom - Y0 - 6 - (rows - 1) * ROW_GAP) / rows));
-    const ih = ch - FOOT - PAD, iw = CW - 2 * PAD;
-    const cell = (i) => ({ x: X0 + (i % COLS) * (CW + GAP), y: Y0 + Math.floor(i / COLS) * (ch + ROW_GAP) });
+    // left: the theme that is showing, large
+    const now = this.themes.filter((t) => t[0] === look)[0] || this.themes[0];
+    cv.roundRect(PIC.x - 4, PIC.y - 4, PIC.w + 8, PIC.h + 8, 12, C.card);
+    cv.roundRect(PIC.x, PIC.y, PIC.w, PIC.h, 9, '#000000');
+    if (on && picture(look)) cv.image(IMAGE, PIC.x, PIC.y, PIC.w, PIC.h);
+    else cv.text(on ? now[1] : "BMW's own cluster", PIC.x + PIC.w / 2, PIC.y + PIC.h / 2 + 8, 24, C.dim, { align: 'center', literal: true });
+    cv.strokeRoundRect(PIC.x - 4, PIC.y - 4, PIC.w + 8, PIC.h + 8, 12, 1, C.line);
+    const ty = PIC.y + PIC.h + 48;
+    cv.text(on ? now[1] : 'Off', PIC.x, ty, 30, C.text, { font: 'bold', literal: true });
+    if (on && this.o.maps && this.o.maps[look]) cv.text("can keep BMW's map (Settings)", PIC.x + PIC.w, ty - 4, 14, C.dim, { align: 'right', literal: true });
+    // (cv.chrome: the kit runs the page itself and taps land on it)
+    const hint = cv.chrome ? '' : 'Use Next theme and Previous theme below to change. ';
+    wrap(cv, hint + (status || (on ? 'Running' : 'Off')), PIC.w, 16, 2).forEach((line, n) => cv.text(line, PIC.x, ty + 30 + n * 22, 16, C.dim, { literal: true }));
 
+    // right: every theme by name
+    const rows = Math.ceil(this.themes.length / 2);
+    const bw = (LIST.w - LIST.gap) / 2, bh = Math.min(64, Math.floor((bottom - LIST.y - 8 - (rows - 1) * LIST.gap) / rows));
     this.themes.forEach((t, i) => {
-        const id = t[0], sel = id === look, p = cell(i);
-        cv.roundRect(p.x, p.y, CW, ch, 12, sel ? C.cardOn : C.card);
-        cv.roundRect(p.x + PAD, p.y + PAD, iw, ih, 9, '#000000');
-        const pic = id !== 'off' && picture(id);
-        if (pic) {
-            // at its own size, centred: never stretched
-            const w = Math.min(iw, pic.w), h = Math.min(ih, pic.h);
-            cv.image(pic.id, p.x + PAD + Math.round((iw - w) / 2), p.y + PAD + Math.round((ih - h) / 2), w, h);
-        } else {
-            cv.text(id === 'off' ? "BMW's own cluster" : t[1], p.x + CW / 2, p.y + PAD + ih / 2 + 6, 17, C.dim, { align: 'center', literal: true });
-        }
-        const ty = p.y + ch - 13;
-        cv.text(id === 'off' ? 'Off' : t[1], p.x + 14, ty, 18, sel ? C.text : '#d7dbe2', { font: 'bold', literal: true });
-        if (sel) cv.text('SHOWING', p.x + CW - 14, ty - 1, 12, C.on, { align: 'right', font: 'bold', spacing: 1.5, literal: true });
-        else if (this.o.maps && this.o.maps[id]) cv.text(MAP_NOTE, p.x + CW - 14, ty - 1, 12, C.dim, { align: 'right', literal: true });
-        cv.strokeRoundRect(p.x, p.y, CW, ch, 12, sel ? 2 : 1, sel ? C.accent : C.line);
-        cv.target(p.x, p.y, CW, ch, () => this.pick(id), 'look:' + id, 12);
+        const id = t[0], sel = id === look;
+        const x = LIST.x + Math.floor(i / rows) * (bw + LIST.gap), y = LIST.y - 4 + (i % rows) * (bh + LIST.gap);
+        cv.roundRect(x, y, bw, bh, 10, sel ? C.cardOn : C.card);
+        cv.strokeRoundRect(x, y, bw, bh, 10, sel ? 2 : 1, sel ? C.accent : C.line);
+        cv.text(id === 'off' ? 'Off' : t[1], x + 18, y + bh / 2 + 7, 20, sel ? C.text : C.soft, { font: 'bold', literal: true });
+        if (sel) cv.text('SHOWING', x + bw - 16, y + bh / 2 + 5, 12, C.on, { align: 'right', font: 'bold', spacing: 1.5, literal: true });
+        else if (id === 'off') cv.text("BMW's own", x + bw - 16, y + bh / 2 + 5, 13, C.dim, { align: 'right', literal: true });
+        cv.target(x, y, bw, bh, () => this.pick(id), 'look:' + id, 10);
     });
-
-    // the last cell: what the app is doing, and where the rest of the settings are
-    const s = cell(this.themes.length);
-    cv.roundRect(s.x, s.y, CW, ch, 12, '#0d0f13');
-    cv.strokeRoundRect(s.x, s.y, CW, ch, 12, 1, C.line);
-    cv.text('STATUS', s.x + 16, s.y + 28, 12, C.dim, { font: 'bold', spacing: 1.5, literal: true });
-    wrap(cv, status || (on ? 'Running' : 'Off'), CW - 32, 16, 2).forEach((line, n) => cv.text(line, s.x + 16, s.y + 54 + n * 22, 16, C.text, { literal: true }));
-    cv.text('Units, clock, start-up and BMW map:', s.x + 16, s.y + ch - 34, 13, C.dim, { literal: true });
-    cv.text('open Settings', s.x + 16, s.y + ch - 14, 13, C.accent, { font: 'bold', literal: true });
 
     return ctx.ui.image('MAIN_GFX', cv);
 };

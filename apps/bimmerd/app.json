@@ -59,6 +59,14 @@
       "title": "Bimmer'D",
       "buttons": [
         [
+          "BTN_PAGE",
+          "Next theme"
+        ],
+        [
+          "BTN_PREV",
+          "Previous theme"
+        ],
+        [
           "BTN_SETTINGS",
           "Settings"
         ]
