@@ -2,9 +2,10 @@
 /**
  * Bimmer'D on the car: the entry the MGU App Kit runs.
  *
- * The centre screen is one native list: a status line, then the theme, units, clock, start with the car, start-up
- * sweep and the four "BMW ..." rows (tools/package.py). The kit saves them and shows the list; runner.js reads them
- * through get() on every tick (car.js prefs()), so a change shows at once without a listener. Everything
+ * The centre screen is the app's own page (page.js, a canvas screen): the themes with their pictures, tap one to
+ * show it. Units, clock, start with the car, the start-up sweep and the four "BMW ..." rows are the kit's settings
+ * sheet, on the bar's Settings button (tools/package.py). runner.js reads every setting through get() on each tick
+ * (car.js prefs()), so a change shows at once without a listener. Everything
  * else is on the instrument cluster. The app keeps drawing after its page is closed, and with "Start with the car"
  * it draws without the page ever being opened (app.json "autostart").
  *
@@ -18,6 +19,7 @@ const themes = require('./themes.js');
 const Car = require('./car.js');
 const App = require('./runner.js');     // (the build names main.js app.js)
 const artpack = require('./artpack.js');
+const Page = require('./page.js');
 
 const DEFAULT_SOCKET = '/dev/shm/cluster-render/render.sock';
 
@@ -59,17 +61,11 @@ mgu.run({
     },
     start(ctx) {
         const app = ctx.background || boot(ctx);
-        let last = null;
-        const show = () => {
-            try {
-                const t = app ? app.status() : 'Could not start: see the log';
-                if (t === last) return;
-                last = t;
-                Promise.resolve(ctx.ui.text('STATUS', t)).catch(() => { last = null; });
-            } catch (e) { /* the page is not up */ }
-        };
-        show();
-        const timer = setInterval(show, 1000);
-        if (timer.unref) timer.unref();
+        // the page: the theme picker (page.js); the rest of the settings are the kit's sheet, on the bar's button
+        try {
+            const maps = {};
+            Object.keys(themes).forEach((id) => { if (themes[id].map) maps[id] = true; });
+            new Page(ctx, { maps: maps, status: () => (app ? app.status() : 'Could not start: see the log') }).start();
+        } catch (e) { ctx.log.error('page: ' + (e && e.stack || e)); }
     },
 });

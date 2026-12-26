@@ -55,14 +55,12 @@
   "screens": [
     {
       "name": "MAIN",
-      "kind": "menu",
+      "kind": "canvas",
       "title": "Bimmer'D",
-      "settings": true,
-      "items": [
+      "buttons": [
         [
-          "text",
-          "STATUS",
-          "Starting"
+          "BTN_SETTINGS",
+          "Settings"
         ]
       ]
     }

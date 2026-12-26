@@ -26,8 +26,8 @@ This repository is generated (tools/package.py in the app's development folder):
 
 ## On the centre screen
 
-One list: the theme (or Off, BMW's own cluster), units (Auto follows the car's own), the clock, start with the
-car, the start-up sweep, and which of BMW's own displays a theme should leave room for (map, warnings and messages,
+The app's own page: every theme with its picture, tap one to show it (Off is BMW's own cluster). Settings on the
+same page opens the rest: units (Auto follows the car's own), the clock, start with the car, the start-up sweep, and which of BMW's own displays a theme should leave room for (map, warnings and messages,
 service menu, lists and assist view). BMW's map is kept by three themes only: Horizon, Retro and Nocturne.
 The other ten always cover it. A fresh install starts Off, so nothing changes on the cluster until a theme
 is chosen.
