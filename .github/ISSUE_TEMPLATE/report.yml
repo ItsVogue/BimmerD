@@ -1,0 +1,36 @@
+name: Report from the car
+description: Something went wrong on the cluster, or you want to tell us how a drive went. Settings > Send report in the app fills this in for you.
+title: "Report from the car"
+labels: ["car report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. If you scanned the code in **Settings > Send report**, the report box below is already filled in: add what you saw and press Submit.
+        Came here another way? Scan the pages of **Settings > Full report** with your phone and paste the text, or attach photos of them.
+  - type: input
+    id: car
+    attributes:
+      label: Car
+      description: Model and year, and the engine if you know it.
+      placeholder: 2021 M340i (G20)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Bimmer'D version
+      description: Top of the app's Settings.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Which theme was up, what you were doing, what the cluster did. Photos and videos can be dropped in here.
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Report
+      description: Filled in by the code in the app. It holds what the app saw on the cluster; no VIN and no position.
+      render: text

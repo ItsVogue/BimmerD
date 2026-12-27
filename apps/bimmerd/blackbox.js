@@ -143,6 +143,27 @@ BlackBox.prototype.headline = function () {
     if (!parts.length && c.errors) parts.push(plural(c.errors, 'error'));
     return parts.length ? parts.join(', ') : 'No trouble recorded';
 };
+/**
+ * The report made short for a link (car/report.js): the totals, the themes with trouble and as much of the trouble,
+ * newest first, as fits. fits(text) says whether a text still fits; the answer always does (or is '').
+ */
+BlackBox.prototype.brief = function (status, fits) {
+    try {
+        const c = this.c, all = this.lines.map(parse).filter((p) => p), out = [];
+        const add = (l) => { if (fits(out.concat([l]).join('\n'))) { out.push(l); return true; } return false; };
+        if (!add('Bimmer\'D ' + this.version + (all.length ? ', since ' + all[0].day + ' ' + all[0].time + ' UTC' : ''))) return '';
+        add('up ' + c.up + ', restarts ' + c.lost + ', refusals ' + c.refused + ', locks ' + c.locked + ', errors ' + c.errors);
+        if (status) add('now: ' + one(status).slice(0, 80));
+        Object.keys(this.per).filter((t) => this.per[t].lost || this.per[t].refused || this.per[t].locked)
+            .forEach((t) => { const p = this.per[t]; add(t + ': up ' + p.up + ', restarts ' + p.lost + ', refusals ' + p.refused + ', locks ' + p.locked); });
+        // the trouble, each line without its long cost list; the last theme up when there is no trouble at all
+        const short = (p) => p.day + ' ' + p.time + ' ' + p.lvl + ' ' + p.text.replace(/ \(\d+ layers[^)]*\)/, '').replace(/: \d+ layers.*? \| /, ' | ').slice(0, 130);
+        const trouble = all.filter((p) => p.lvl !== 'I').reverse();
+        for (let i = 0; i < trouble.length && i < 8; i++) if (!add(short(trouble[i]))) break;
+        if (!trouble.length) { const ups = all.filter((p) => /^theme \w+ up/.test(p.text)); if (ups.length) add(short(ups[ups.length - 1])); }
+        return out.join('\n');
+    } catch (e) { return ''; }
+};
 /** The report: totals, the themes that had trouble, the trouble (newest first), then the last lines (newest first). */
 BlackBox.prototype.report = function (status) {
     try {

@@ -25,6 +25,9 @@ const fs = require('fs');
 const { MhdProbe, fromDiag } = require('./mhd.js');
 const { BlackBox } = require('./blackbox.js');
 
+// the project's report form (tools/package.py writes it into the repository: .github/ISSUE_TEMPLATE/report.yml)
+const REPORT_URL = 'https://github.com/ItsVogue/BimmerD/issues/new';
+
 /** The car's state in a few words, for the black box's lines (blackbox.js): only what the car has sent. */
 function snapshot(car) {
     const v = car.v || {}, h = car.have || {}, out = [String(car.mode || '?')];
@@ -36,18 +39,26 @@ function snapshot(car) {
 }
 
 /**
- * Settings > Report: the black box as QR codes a phone camera reads as they are (the kit's QR log sheet with plain
+ * Settings > Send report and Full report: the black box as a link to the report form (report.js) and as QR codes a phone camera reads as they are (the kit's QR log sheet with plain
  * text), so a drive that went wrong can be sent as photos with no cable and no SSH. Only where the kit draws the
  * settings; the record itself is kept either way (<dataDir>/blackbox.log).
  */
 function reportRow(ctx, box, app) {
     if (typeof ctx.settingsRow !== 'function') return;
     const { qrLogSheet } = require('./kit/qrlog');
+    const send = require('./report.js');
+    const cfg = (ctx.spec && ctx.spec.config) || {}, base = cfg.reportUrl || REPORT_URL, ver = ctx.spec.version;
+    // Send report: one code, a link to the report form on GitHub with the short report filled in (report.js)
     ctx.settingsRow({
-        label: 'Report',
+        label: 'Send report',
         value: () => box.headline(),
+        open: () => send.sendSheet({ url: () => send.link(base, ver, box.brief(app.status(), (text) => Buffer.byteLength(send.enc(text)) <= send.room(base, ver))) }),
+    });
+    ctx.settingsRow({
+        label: 'Full report',
+        value: 'Every line, as codes to photograph',
         open: () => qrLogSheet({
-            text: () => box.report(app.status()), plain: true, app: 'Bimmer\'D', version: ctx.spec.version, title: 'Report',
+            text: () => box.report(app.status()), plain: true, app: 'Bimmer\'D', version: ctx.spec.version, title: 'Full report',
             help: ['What the app saw on the cluster:', 'themes, restarts, refusals, locks.', 'Scan or photograph every page.'],
         }),
     });

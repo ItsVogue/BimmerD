@@ -120,10 +120,16 @@ Pictures from the PC simulator, each in Sport Plus. BMW's own strip along the bo
 
 ## If something goes wrong
 
-Settings > Report shows what the app saw on the cluster (themes up and down, cluster restarts, refusals, locks,
-with speed, revs and drive mode at that moment) as QR codes. Any phone camera reads them as plain text; take a
-photo of every page and add the photos to an issue here. No cable or SSH needed. The record holds no VIN and
-no position.
+The app keeps a short record of what it saw on the cluster: themes up and down, cluster restarts, refusals and
+locks, with speed, revs and drive mode at that moment. No VIN and no position.
+
+- **Settings > Send report** shows one QR code. Scan it with a phone camera: it opens the
+  [report form](../../issues/new?template=report.yml) here with the report already filled in. Add what you
+  saw and press Submit (a free GitHub account is needed). Nothing is sent from the car.
+- **Settings > Full report** shows every line as plain-text QR codes, for more detail: scan them or attach
+  photos of the pages to your report.
+
+No cable or SSH needed.
 - Nothing is drawn while the car is off or switching on or off.
 - Off removes everything the app drew.
 
