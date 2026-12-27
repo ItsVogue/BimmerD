@@ -304,6 +304,96 @@
    "h": 30,
    "x": 94,
    "y": 214
+  },
+  "vector_mph": {
+   "file": "vector_mph.r8",
+   "w": 248,
+   "h": 500,
+   "ctr": [
+    -116,
+    -99
+   ]
+  },
+  "vector_kmh": {
+   "file": "vector_kmh.r8",
+   "w": 224,
+   "h": 490,
+   "ctr": [
+    -130,
+    -109
+   ]
+  },
+  "vector_tach": {
+   "file": "vector_tach.r8",
+   "w": 232,
+   "h": 500,
+   "ctr": [
+    -1568,
+    -99
+   ]
+  },
+  "hexcore_mph": {
+   "file": "hexcore_mph.r8",
+   "w": 200,
+   "h": 516,
+   "ctr": [
+    -484,
+    -91
+   ]
+  },
+  "hexcore_kmh": {
+   "file": "hexcore_kmh.r8",
+   "w": 180,
+   "h": 502,
+   "ctr": [
+    -494,
+    -105
+   ]
+  },
+  "hexcore_tach": {
+   "file": "hexcore_tach.r8",
+   "w": 184,
+   "h": 516,
+   "ctr": [
+    -1248,
+    -91
+   ]
+  },
+  "converge_mph": {
+   "file": "converge_mph.r8",
+   "w": 248,
+   "h": 387,
+   "ctr": [
+    -495,
+    -58
+   ]
+  },
+  "converge_kmh": {
+   "file": "converge_kmh.r8",
+   "w": 196,
+   "h": 365,
+   "ctr": [
+    -534,
+    -80
+   ]
+  },
+  "converge_tach": {
+   "file": "converge_tach.r8",
+   "w": 232,
+   "h": 387,
+   "ctr": [
+    -1184,
+    -58
+   ]
+  },
+  "redline_tach": {
+   "file": "redline_tach.r8",
+   "w": 280,
+   "h": 536,
+   "ctr": [
+    -1548,
+    -75
+   ]
   }
  },
  "pictures": {
@@ -2827,6 +2917,371 @@
      ]
     }
    ]
+  },
+  "vector_ground": {
+   "file": "vector_ground.rgba",
+   "w": 480,
+   "h": 162,
+   "covers": [
+    1920,
+    648
+   ],
+   "gain": 10.0
+  },
+  "vector_t0": {
+   "file": "vector_t0.r8",
+   "w": 440,
+   "h": 404,
+   "x": 738,
+   "y": 234,
+   "mask": "0",
+   "tiles": "vector",
+   "parts": [
+    {
+     "x": 740,
+     "y": 234,
+     "w": 440,
+     "h": 404,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "vector_t1": {
+   "file": "vector_t1.r8",
+   "w": 440,
+   "h": 404,
+   "x": 738,
+   "y": 234,
+   "mask": "1",
+   "tiles": "vector",
+   "parts": [
+    {
+     "x": 740,
+     "y": 234,
+     "w": 440,
+     "h": 404,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "vector_t2": {
+   "file": "vector_t2.r8",
+   "w": 1100,
+   "h": 512,
+   "x": 408,
+   "y": 126,
+   "mask": "2",
+   "tiles": "vector",
+   "parts": [
+    {
+     "x": 410,
+     "y": 126,
+     "w": 1100,
+     "h": 512,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "hexcore_ground": {
+   "file": "hexcore_ground.rgba",
+   "w": 480,
+   "h": 162,
+   "covers": [
+    1920,
+    648
+   ],
+   "gain": 10.0
+  },
+  "hexcore_t0": {
+   "file": "hexcore_t0.r8",
+   "w": 1820,
+   "h": 516,
+   "x": 48,
+   "y": 90,
+   "mask": "0",
+   "tiles": "hexcore",
+   "parts": [
+    {
+     "x": 50,
+     "y": 90,
+     "w": 1820,
+     "h": 516,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "hexcore_t1": {
+   "file": "hexcore_t1.r8",
+   "w": 1820,
+   "h": 516,
+   "x": 48,
+   "y": 90,
+   "mask": "1",
+   "tiles": "hexcore",
+   "parts": [
+    {
+     "x": 50,
+     "y": 90,
+     "w": 1820,
+     "h": 516,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "hexcore_t2": {
+   "file": "hexcore_t2.r8",
+   "w": 1820,
+   "h": 516,
+   "x": 48,
+   "y": 90,
+   "mask": "2",
+   "tiles": "hexcore",
+   "parts": [
+    {
+     "x": 50,
+     "y": 90,
+     "w": 1820,
+     "h": 516,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "converge_ground": {
+   "file": "converge_ground.rgba",
+   "w": 480,
+   "h": 162,
+   "covers": [
+    1920,
+    648
+   ],
+   "gain": 10.0
+  },
+  "converge_t0": {
+   "file": "converge_t0.r8",
+   "w": 1800,
+   "h": 172,
+   "x": 58,
+   "y": 466,
+   "mask": "0",
+   "tiles": "converge",
+   "parts": [
+    {
+     "x": 60,
+     "y": 466,
+     "w": 1800,
+     "h": 172,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "converge_t1": {
+   "file": "converge_t1.r8",
+   "w": 1800,
+   "h": 172,
+   "x": 58,
+   "y": 466,
+   "mask": "1",
+   "tiles": "converge",
+   "parts": [
+    {
+     "x": 60,
+     "y": 466,
+     "w": 1800,
+     "h": 172,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "converge_t2": {
+   "file": "converge_t2.r8",
+   "w": 1800,
+   "h": 172,
+   "x": 58,
+   "y": 466,
+   "mask": "2",
+   "tiles": "converge",
+   "parts": [
+    {
+     "x": 60,
+     "y": 466,
+     "w": 1800,
+     "h": 172,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "redline_ground": {
+   "file": "redline_ground.rgba",
+   "w": 480,
+   "h": 162,
+   "covers": [
+    1920,
+    648
+   ],
+   "gain": 10.0
+  },
+  "redline_t0": {
+   "file": "redline_t0.r8",
+   "w": 520,
+   "h": 536,
+   "x": 578,
+   "y": 74,
+   "mask": "0",
+   "tiles": "redline",
+   "parts": [
+    {
+     "x": 580,
+     "y": 74,
+     "w": 520,
+     "h": 536,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "redline_t012": {
+   "file": "redline_t012.r8",
+   "w": 488,
+   "h": 176,
+   "x": 58,
+   "y": 434,
+   "mask": "012",
+   "tiles": "redline",
+   "parts": [
+    {
+     "x": 60,
+     "y": 434,
+     "w": 488,
+     "h": 176,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "redline_t1": {
+   "file": "redline_t1.r8",
+   "w": 520,
+   "h": 536,
+   "x": 578,
+   "y": 74,
+   "mask": "1",
+   "tiles": "redline",
+   "parts": [
+    {
+     "x": 580,
+     "y": 74,
+     "w": 520,
+     "h": 536,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
+  },
+  "redline_t2": {
+   "file": "redline_t2.r8",
+   "w": 520,
+   "h": 536,
+   "x": 578,
+   "y": 74,
+   "mask": "2",
+   "tiles": "redline",
+   "parts": [
+    {
+     "x": 580,
+     "y": 74,
+     "w": 520,
+     "h": 536,
+     "uv": [
+      0.0,
+      0.0,
+      1.0,
+      1.0
+     ]
+    }
+   ],
+   "format": "r8",
+   "sampling": "nearest"
   }
  },
  "tiles": {
@@ -6750,6 +7205,1115 @@
      "w": 81,
      "h": 7,
      "color": "c4"
+    }
+   ]
+  },
+  "vector": {
+   "labels": [
+    {
+     "m": "0",
+     "what": "outside",
+     "font": "bc_lg",
+     "x": 848.0,
+     "y": 350.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "0",
+     "what": "range",
+     "font": "bc_md",
+     "x": 1072.0,
+     "y": 350.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 6
+    },
+    {
+     "m": "0",
+     "what": "fuel",
+     "font": "bc_lg",
+     "x": 848.0,
+     "y": 539.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "0",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1072.0,
+     "y": 554.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "boost",
+     "font": "bc_md",
+     "x": 848.0,
+     "y": 301.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "1",
+     "what": "g",
+     "font": "bc_md",
+     "x": 1072.0,
+     "y": 301.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 848.0,
+     "y": 452.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1072.0,
+     "y": 452.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "fuel",
+     "font": "bc_md",
+     "x": 848.0,
+     "y": 573.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "1",
+     "what": "range",
+     "font": "bc_md",
+     "x": 1072.0,
+     "y": 588.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 6
+    },
+    {
+     "m": "2",
+     "what": "boost",
+     "font": "bc_md",
+     "x": 848.0,
+     "y": 301.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "2",
+     "what": "g",
+     "font": "bc_md",
+     "x": 1072.0,
+     "y": 301.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 848.0,
+     "y": 452.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1072.0,
+     "y": 452.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "fuel",
+     "font": "bc_md",
+     "x": 848.0,
+     "y": 573.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "sprint_t",
+     "font": "cap",
+     "x": 980,
+     "y": 527,
+     "w": 200,
+     "align": "left",
+     "color": "c5",
+     "max": 12,
+     "sp": 2
+    },
+    {
+     "m": "2",
+     "what": "sprint",
+     "font": "bc_lg",
+     "x": 1072.0,
+     "y": 588.0,
+     "w": 208,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "vmax",
+     "font": "bc_md",
+     "x": 706,
+     "y": 170.0,
+     "w": 270,
+     "align": "right",
+     "color": "white",
+     "max": 3
+    },
+    {
+     "m": "2",
+     "what": "boostpk",
+     "font": "bc_md",
+     "x": 706,
+     "y": 526.0,
+     "w": 270,
+     "align": "right",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "2",
+     "what": "rpmpk",
+     "font": "bc_md",
+     "x": 1496,
+     "y": 170.0,
+     "w": 270,
+     "align": "right",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "gpk",
+     "font": "bc_md",
+     "x": 1496,
+     "y": 526.0,
+     "w": 270,
+     "align": "right",
+     "color": "white",
+     "max": 4
+    }
+   ],
+   "bars": [
+    {
+     "m": "0",
+     "what": "fuel",
+     "x": 756,
+     "y": 616,
+     "w": 184,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "1",
+     "what": "boost",
+     "x": 756,
+     "y": 344,
+     "w": 184,
+     "h": 8,
+     "color": "c3"
+    },
+    {
+     "m": "1",
+     "what": "g",
+     "x": 980,
+     "y": 344,
+     "w": 184,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "1",
+     "what": "fuel",
+     "x": 756,
+     "y": 616,
+     "w": 184,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "2",
+     "what": "boost",
+     "x": 756,
+     "y": 344,
+     "w": 184,
+     "h": 8,
+     "color": "c3"
+    },
+    {
+     "m": "2",
+     "what": "g",
+     "x": 980,
+     "y": 344,
+     "w": 184,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "2",
+     "what": "fuel",
+     "x": 756,
+     "y": 616,
+     "w": 184,
+     "h": 8,
+     "color": "c2"
+    }
+   ]
+  },
+  "hexcore": {
+   "labels": [
+    {
+     "m": "0",
+     "what": "range",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 233.5,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 6
+    },
+    {
+     "m": "0",
+     "what": "fuel",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 479.5,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "0",
+     "what": "outside",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 233.5,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "0",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 494.5,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "boost",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 175.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "1",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 364.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "fuel",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 523.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "1",
+     "what": "g",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 175.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 364.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "range",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 538.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 6
+    },
+    {
+     "m": "2",
+     "what": "boost",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 168.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "2",
+     "what": "boostpk",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 298.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "2",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 429.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "fuel",
+     "font": "bc_lg",
+     "x": 235.0,
+     "y": 560.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "g",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 168.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "gpk",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 298.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 429.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "sprint_t",
+     "font": "cap",
+     "x": 1516,
+     "y": 503,
+     "w": 200,
+     "align": "left",
+     "color": "c5",
+     "max": 12,
+     "sp": 2
+    },
+    {
+     "m": "2",
+     "what": "sprint",
+     "font": "bc_lg",
+     "x": 1685.0,
+     "y": 560.0,
+     "w": 362,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    }
+   ],
+   "bars": [
+    {
+     "m": "0",
+     "what": "fuel",
+     "x": 66,
+     "y": 584,
+     "w": 338,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "1",
+     "what": "boost",
+     "x": 66,
+     "y": 236,
+     "w": 338,
+     "h": 8,
+     "color": "c3"
+    },
+    {
+     "m": "1",
+     "what": "fuel",
+     "x": 66,
+     "y": 584,
+     "w": 338,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "1",
+     "what": "g",
+     "x": 1516,
+     "y": 236,
+     "w": 338,
+     "h": 8,
+     "color": "c2"
+    }
+   ]
+  },
+  "converge": {
+   "labels": [
+    {
+     "m": "0",
+     "what": "range",
+     "font": "bc_lg",
+     "x": 282.0,
+     "y": 568.0,
+     "w": 436,
+     "align": "center",
+     "color": "white",
+     "max": 6
+    },
+    {
+     "m": "0",
+     "what": "fuel",
+     "font": "bc_lg",
+     "x": 734.0,
+     "y": 553.0,
+     "w": 436,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "0",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1186.0,
+     "y": 568.0,
+     "w": 436,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "0",
+     "what": "outside",
+     "font": "bc_lg",
+     "x": 1638.0,
+     "y": 568.0,
+     "w": 436,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "boost",
+     "font": "bc_md",
+     "x": 206.5,
+     "y": 553.0,
+     "w": 285,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "1",
+     "what": "g",
+     "font": "bc_lg",
+     "x": 507.5,
+     "y": 553.0,
+     "w": 285,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 809.5,
+     "y": 568.0,
+     "w": 285,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1110.5,
+     "y": 568.0,
+     "w": 285,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "fuel",
+     "font": "bc_lg",
+     "x": 1411.5,
+     "y": 553.0,
+     "w": 285,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "1",
+     "what": "range",
+     "font": "bc_lg",
+     "x": 1713.5,
+     "y": 568.0,
+     "w": 285,
+     "align": "center",
+     "color": "white",
+     "max": 6
+    },
+    {
+     "m": "2",
+     "what": "boost",
+     "font": "bc_md",
+     "x": 169.0,
+     "y": 553.0,
+     "w": 210,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "2",
+     "what": "boostpk",
+     "font": "bc_md",
+     "x": 395.0,
+     "y": 568.0,
+     "w": 210,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "2",
+     "what": "g",
+     "font": "bc_lg",
+     "x": 621.0,
+     "y": 553.0,
+     "w": 210,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "gpk",
+     "font": "bc_lg",
+     "x": 847.0,
+     "y": 568.0,
+     "w": 210,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 1073.0,
+     "y": 568.0,
+     "w": 210,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 1299.0,
+     "y": 568.0,
+     "w": 210,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "sprint_t",
+     "font": "cap",
+     "x": 1432,
+     "y": 487,
+     "w": 200,
+     "align": "left",
+     "color": "c5",
+     "max": 12,
+     "sp": 2
+    },
+    {
+     "m": "2",
+     "what": "sprint",
+     "font": "bc_lg",
+     "x": 1525.0,
+     "y": 568.0,
+     "w": 210,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "fuel",
+     "font": "bc_lg",
+     "x": 1751.0,
+     "y": 553.0,
+     "w": 210,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    }
+   ],
+   "bars": [
+    {
+     "m": "0",
+     "what": "fuel",
+     "x": 528,
+     "y": 616,
+     "w": 412,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "1",
+     "what": "boost",
+     "x": 76,
+     "y": 616,
+     "w": 261,
+     "h": 8,
+     "color": "c3"
+    },
+    {
+     "m": "1",
+     "what": "g",
+     "x": 377,
+     "y": 616,
+     "w": 261,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "1",
+     "what": "fuel",
+     "x": 1281,
+     "y": 616,
+     "w": 261,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "2",
+     "what": "boost",
+     "x": 76,
+     "y": 616,
+     "w": 186,
+     "h": 8,
+     "color": "c3"
+    },
+    {
+     "m": "2",
+     "what": "g",
+     "x": 528,
+     "y": 616,
+     "w": 186,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "2",
+     "what": "fuel",
+     "x": 1658,
+     "y": 616,
+     "w": 186,
+     "h": 8,
+     "color": "c2"
+    }
+   ]
+  },
+  "redline": {
+   "labels": [
+    {
+     "m": "0",
+     "what": "time",
+     "font": "bc_lg",
+     "x": 708.0,
+     "y": 223.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "0",
+     "what": "outside",
+     "font": "bc_lg",
+     "x": 972.0,
+     "y": 223.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "0",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 708.0,
+     "y": 493.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "0",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 972.0,
+     "y": 493.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "012",
+     "what": "range",
+     "font": "bc_lg",
+     "x": 180.0,
+     "y": 538.0,
+     "w": 232,
+     "align": "center",
+     "color": "white",
+     "max": 6
+    },
+    {
+     "m": "012",
+     "what": "fuel",
+     "font": "bc_lg",
+     "x": 428.0,
+     "y": 523.0,
+     "w": 232,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "1",
+     "what": "boost",
+     "font": "bc_md",
+     "x": 708.0,
+     "y": 163.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "1",
+     "what": "g",
+     "font": "bc_lg",
+     "x": 972.0,
+     "y": 163.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 708.0,
+     "y": 358.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 972.0,
+     "y": 358.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "time",
+     "font": "bc_lg",
+     "x": 708.0,
+     "y": 538.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "1",
+     "what": "sprint_t",
+     "font": "cap",
+     "x": 860,
+     "y": 455,
+     "w": 200,
+     "align": "left",
+     "color": "c5",
+     "max": 12,
+     "sp": 2
+    },
+    {
+     "m": "1",
+     "what": "sprint",
+     "font": "bc_lg",
+     "x": 972.0,
+     "y": 538.0,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "boost",
+     "font": "bc_md",
+     "x": 708.0,
+     "y": 155.5,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "2",
+     "what": "boostpk",
+     "font": "bc_md",
+     "x": 972.0,
+     "y": 155.5,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 8
+    },
+    {
+     "m": "2",
+     "what": "g",
+     "font": "bc_lg",
+     "x": 708.0,
+     "y": 290.5,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "gpk",
+     "font": "bc_lg",
+     "x": 972.0,
+     "y": 290.5,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "oil",
+     "font": "bc_lg",
+     "x": 708.0,
+     "y": 425.5,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "coolant",
+     "font": "bc_lg",
+     "x": 972.0,
+     "y": 425.5,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 5
+    },
+    {
+     "m": "2",
+     "what": "sprint_t",
+     "font": "cap",
+     "x": 596,
+     "y": 500,
+     "w": 200,
+     "align": "left",
+     "color": "c5",
+     "max": 12,
+     "sp": 2
+    },
+    {
+     "m": "2",
+     "what": "sprint",
+     "font": "bc_lg",
+     "x": 708.0,
+     "y": 560.5,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 4
+    },
+    {
+     "m": "2",
+     "what": "vmax",
+     "font": "bc_lg",
+     "x": 972.0,
+     "y": 560.5,
+     "w": 248,
+     "align": "center",
+     "color": "white",
+     "max": 3
+    }
+   ],
+   "bars": [
+    {
+     "m": "012",
+     "what": "fuel",
+     "x": 324,
+     "y": 588,
+     "w": 208,
+     "h": 8,
+     "color": "c2"
+    },
+    {
+     "m": "1",
+     "what": "boost",
+     "x": 596,
+     "y": 228,
+     "w": 224,
+     "h": 8,
+     "color": "c3"
+    },
+    {
+     "m": "1",
+     "what": "g",
+     "x": 860,
+     "y": 228,
+     "w": 224,
+     "h": 8,
+     "color": "c2"
     }
    ]
   }

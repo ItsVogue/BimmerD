@@ -1,6 +1,6 @@
 # Bimmer'D
 
-13 instrument cluster themes for BMW iDrive 7 (MGU): M Sport, Paddock, Circuit, Livery, Pitwall, Apex, Meridian, Horizon, Strata, Vanta, Tourer, Retro, Nocturne.
+17 instrument cluster themes for BMW iDrive 7 (MGU): M Sport, Vector, Hexcore, Converge, Redline, Paddock, Circuit, Livery, Pitwall, Apex, Meridian, Horizon, Strata, Vanta, Tourer, Retro, Nocturne.
 Drawn at the panel's full 1920x720, each showing more in Sport and more again in Sport Plus.
 
 **Beta: this version has been tested on a PC simulator only and has not yet run on a car.** Try it
@@ -28,13 +28,13 @@ This repository is generated (tools/package.py in the app's development folder):
 
 ## On the centre screen
 
-The app's own page: every theme with its picture, tap one to show it (Off is BMW's own cluster). Settings on the
+The app's own page: every theme with its picture. Press a theme once to see it on the page, press it again (or
+Show on cluster) to put it on the instrument cluster; Off is BMW's own cluster. The controller works too: turn,
+press, press again. Settings on the
 same page opens the rest: units (Auto follows the car's own), the clock, start with the car, the start-up sweep, and which of BMW's own displays a theme should leave room for (map, warnings and messages,
 service menu, lists and assist view). BMW's map is kept by three themes only: Horizon, Retro and Nocturne.
-The other ten always cover it. A fresh install starts Off, so nothing changes on the cluster until a theme
+The others always cover it. A fresh install starts Off, so nothing changes on the cluster until a theme
 is chosen.
-
-![The app's page on the centre screen](screenshots/app.jpg)
 
 Only one app can redraw the cluster at a time: set other cluster theme apps to Off first.
 
@@ -45,6 +45,22 @@ Pictures from the PC simulator, each in Sport Plus. BMW's own strip along the bo
 ### M Sport
 
 ![M Sport](screenshots/mperf.jpg)
+
+### Vector
+
+![Vector](screenshots/vector.jpg)
+
+### Hexcore
+
+![Hexcore](screenshots/hexcore.jpg)
+
+### Converge
+
+![Converge](screenshots/converge.jpg)
+
+### Redline
+
+![Redline](screenshots/redline.jpg)
 
 ### Paddock
 
@@ -96,18 +112,26 @@ Pictures from the PC simulator, each in Sport Plus. BMW's own strip along the bo
 
 ## Safety
 
-- A theme that was up when the app or the cluster stopped is locked at the next start, and nothing is drawn
-  until another theme is chosen.
+- A theme goes up only once the choice, the car's state and the connection have held steady for a moment.
+- If the cluster restarts while a theme is up, the theme comes down, nothing is sent for a minute and that theme
+  is locked for ten minutes. A theme that was up twice running when the app stopped is locked until another
+  is chosen.
+- The Store's Stop all takes the theme off the cluster.
 - Nothing is drawn while the car is off or switching on or off.
 - Off removes everything the app drew.
 
 ## Not yet confirmed on a car
 
-- Readings come from the car's signal service; a reading the car does not provide shows 0.
+- Version 0.1.0 ran on one car (2021 M340i): themes drew, the gear did not show and the cluster restarted
+  after many theme changes. 0.1.1 is the answer to that and has not been on a car yet.
+- Readings come from the car's signal service; a reading the car does not provide shows dashes.
+- "MHD map check" in Settings (MHD-tuned cars): one press asks the engine computer, once, for its software
+  version and, on two known software versions only, one byte said to hold the active map. Two reads, nothing
+  written, only with the ignition on and the car standing. It is there to find out whether the map can be
+  shown; no theme shows a map yet.
 - Fuel percentage assumes a 59 litre tank (BMW 3 Series G20).
 - Units "Auto" reads the car's own unit settings; until the car reports them it shows mph, °F and psi.
 - Clock "Auto" is 24-hour: the car's own 12 / 24 hour choice is not readable yet.
-- The four "BMW ..." rows are saved and passed to the themes, but no theme changes its picture for them yet.
 
 ## Credits
 

@@ -253,6 +253,67 @@ function ground(e, accent, name) {
     accent.link(ref, 'u_accent');
     return ref;
 }
+/* One bracket. Everything is measured from its two slanted edges, which mirror each other about the middle row, so
+ * one signed distance (s: px inside the edge) does both. No loops, no texture. */
+const HEX_FS = COMMON + [
+    'uniform float u_val;',
+    'uniform vec3 u_col;',
+    'uniform vec2 u_th;',
+    'uniform vec4 u_geo;',         // mid vertex x, middle row, top and bottom vertices' x, half the height (all in the layer's px)
+    'uniform vec2 u_k;',           // 1: mirrored (the vertex at the right); the band: 0 its own colour, 1 white-hot from u_th.y, 2 the rev colours
+    'void main(){',
+    '  vec2 p=v_uv*u_size;if(u_k.x>0.5)p.x=u_size.x-p.x;',
+    '  float hy=u_geo.w,dy=abs(p.y-u_geo.y),run=u_geo.z-u_geo.x;',
+    '  float s=((p.x-u_geo.x)*hy-dy*run)/sqrt(hy*hy+run*run);',
+    '  float iy=hy-dy;',                                       // px inside the top and bottom lines
+    '  float t=clamp(0.5-(p.y-u_geo.y)/(2.0*hy),0.0,1.0);',
+    '  float seg=floor(t*48.0),f=(t*48.0-seg)*(2.0*hy/48.0);',
+    '  float lit=clamp((u_val-seg/48.0)*48.0,0.0,1.0);',
+    // (the rev bracket keeps its own red, as the cars this is styled on do, and turns white-hot from the shift point)
+    '  float tm=(seg+0.5)/48.0;',
+    '  vec3 base=u_k.y>1.5?ramp(tm,u_th):u_k.y>0.5?mix(u_col,vec3(1.0,0.90,0.84),smoothstep(u_th.y-0.008,u_th.y+0.008,tm)):u_col;',
+    '  acc=vec4(0.0);',
+    // the panel inside the bracket: a wash of its colour, deepest by the band
+    '  float inside=clamp(s-44.0,0.0,1.0)*clamp(iy,0.0,1.0)*(1.0-smoothstep(0.62*u_size.x,u_size.x-8.0,p.x));',
+    '  over(u_col,inside*(0.02+0.15*exp(-(s-44.0)/170.0)));',
+    // an inner blade, parallel to the edge
+    '  over(u_col,0.45*cov(abs(s-62.0)-0.6)*clamp(iy-18.0,0.0,1.0));',
+    // the lit part's light on what is beside it
+    '  float db=max(max(14.0-s,s-44.0),0.0);',
+    '  over(base,0.34*exp(-db/10.0)*clamp((u_val-t)*40.0,0.0,1.0)*clamp(iy,0.0,1.0)*step(1.0,db));',
+    // the band: segments, lit up to the value, the newest brightest
+    '  float band=cov(14.0-s)*cov(s-44.0)*cov(4.0-iy)*clamp(f-1.0,0.0,1.0);',
+    '  float nh=lit*clamp(1.0-(u_val-t)/0.22,0.0,1.0);',
+    '  over(base*(0.13+0.87*lit)+vec3(0.42)*nh*nh,band);',
+    // the outline: the two slanted edges, and the top and bottom lines fading toward the middle of the car
+    '  float fade=1.0-0.9*smoothstep(u_geo.z,u_size.x,p.x);',
+    '  over(u_col*1.15,cov(abs(s)-0.9)*clamp(iy+1.0,0.0,1.0));',
+    '  over(u_col*1.15,fade*cov(abs(iy)-0.9)*clamp(s+1.0,0.0,1.0));',
+    // eight marks outside the edge, where the numerals stand
+    '  float m=abs(fract(t*8.0+0.5)-0.5)*(2.0*hy/8.0);',
+    '  over(vec3(0.78,0.82,0.90),cov(m-1.1)*cov(-11.0-s)*cov(s+3.0)*clamp(iy+2.0,0.0,1.0));',
+    '  emit();',
+    '}',
+].join('\n');
+
+/** An angular bracket gauge, as the newer M cars draw their dials: two slanted edges meeting in a vertex, a segmented
+ *  band inside them that fills from the bottom, a wash of colour behind. o: xv (the vertex's x), xe (the x of the top
+ *  and bottom corners; left of xv and the bracket points right), y0, y1, reach (how far the panel runs on the open
+ *  side, an x), val (a channel 0..1), col, th (the rev points' channel) with band 'hot' or 'ramp', z. */
+function bracket(e, o) {
+    const right = o.xv > o.xe, M = 26;
+    const x = right ? o.reach : o.xv - M, w = right ? o.xv + M - o.reach : o.reach - o.xv + M, y = o.y0 - 16, h = o.y1 - o.y0 + 32;
+    const lx = (sx) => (right ? x + w - sx : sx - x);          // a screen x in the layer's own (mirrored) px
+    const ref = e.effect({ x: x, y: y, w: w, h: h, z: o.z || 2, fs: HEX_FS, uniforms: {
+        u_col: o.col, u_geo: [lx(o.xv), (o.y0 + o.y1) / 2 - y, lx(o.xe), (o.y1 - o.y0) / 2],
+        u_k: [right ? 1 : 0, o.band === 'ramp' ? 2 : o.band === 'hot' ? 1 : 0] } });
+    o.val.link(ref, 'u_val');
+    if (o.th) o.th.link(ref, 'u_th'); else e.cr.uniform(ref, 'u_th', [2, 2]);
+    return ref;
+}
+/** Baked ink where it was drawn on the panel (bake.py Ink.save(ctr=(0, 0), crop=True)). */
+function inkAt(e, name, col, z) { const a = e.art.faces[name]; return tint(e, name, -a.ctr[0], -a.ctr[1], z || 3, col || [0.72, 0.76, 0.84]); }
+
 /** A baked body at x, y. */
 function plate(e, name, x, y, z) {
     const pic = e.art.pictures[name];
@@ -982,7 +1043,7 @@ function meridianLayouts(usual, withMap) {
 
 module.exports = { COMMON: COMMON, MODES: MODES, WHITE: WHITE, DIM: DIM, FAINT: FAINT, clamp01: clamp01, rad: rad,
     RACE: RACE, RACE_MODES: RACE_MODES, HOT: HOT, AMBER: AMBER, RED: RED, GREEN: GREEN, levelOf: levelOf, derive: derive, levels: levels, tiles: tiles, band: band, revPoints: revPoints, revBand: revBand, lamps: lamps, scope: scope,
-    revs: revs, sweep: sweep, glow: glow, decor: decor, pulse: pulse, blink: blink,
+    revs: revs, sweep: sweep, glow: glow, bracket: bracket, inkAt: inkAt, decor: decor, pulse: pulse, blink: blink,
     ground: ground, plate: plate, tint: tint, ink: ink, arc: arc, needle: needle, bar: bar, dots: dots, card: card, at: at, reads: reads, modes: modes,
     has: has, lacks: lacks, print: print, windowFrame: windowFrame, parts: parts, GROUND_BLEND: GROUND_BLEND,
     meridianChips: meridianChips, meridianLayouts: meridianLayouts };
