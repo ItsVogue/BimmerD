@@ -130,6 +130,11 @@ message, a post or the [report form](../../issues/new?template=report.yml): it i
 The same page has one square code for a phone camera, which opens the report form with the code and the detail
 already filled in (a free GitHub account is needed). Nothing is sent from the car; no cable or SSH needed.
 
+The record covers your last three drives, power on to off; older drives drop out, so an old fault does not stay
+in the code for ever. For the whole of it, plug a USB stick into the car and press **Save to USB** on the same
+page: it writes one text file to the stick's `BimmerD` folder with all three drives line by line and the ends of
+the app's logs. Attach that file to your report.
+
 Reading a code: `BD013` is the app version (0.1.3) and `OK` means no trouble. Each part after it is one kind of
 trouble on one theme, `C2-CIR-P2`:
 

@@ -16,6 +16,8 @@
  *   box.headline() -> 'No trouble recorded' | '1 cluster restart, 2 refusals'
  *   box.report(status) -> the text for the codes: totals, the themes with trouble, the trouble, the last lines
  *
+ * The record holds the last 3 drives (power on to off): drives() gives them apart, full() is all of it as a file's text.
+ *
  * A line: "<ISO time, seconds>Z <I|W|E> <text>[ | <snap>]". Storage: one append per line and lines are rare; more than
  * BURST lines in BURST_MS are counted, not written, so a fault that repeats cannot wear the head unit's flash. Past
  * MAX_BYTES the file is cut to its last KEEP_BYTES. Nothing here throws. Plain Node 8.
@@ -24,6 +26,20 @@ const fs = require('fs');
 const path = require('path');
 
 const MAX_BYTES = 96 * 1024, KEEP_BYTES = 48 * 1024, LINE_MAX = 220, BURST = 30, BURST_MS = 60000;
+// The record is kept by drive, power on to off, and holds the last DRIVES of them. A drive begins when the app starts
+// (it starts with the car) and, where the head unit stays up between two drives, when the car comes on again after
+// it went off: the lines "drive started" and "drive ended" (car/main.js writes them as the car's state changes).
+const DRIVES = 3;
+/** Where the drives begin in a list of line texts: indexes, oldest first (the first line always begins one). */
+function driveStarts(texts) {
+    const at = [];
+    let ended = false;
+    texts.forEach((t, i) => {
+        if (i === 0 || /^app started/.test(t) || (ended && /^drive started/.test(t))) { at.push(i); ended = false; }
+        if (/^drive ended/.test(t)) ended = true;
+    });
+    return at;
+}
 const KINDS = [
     ['lost', /^the cluster went away with theme (\w+) up/],
     ['locked', /^theme (\w+) locked|^theme (\w+) was up when the app last stopped, twice/],
@@ -114,14 +130,30 @@ function BlackBox(o) {
     this._count();
 }
 BlackBox.prototype._count = function () {
-    this.c = { up: 0, lost: 0, locked: 0, refused: 0, build: 0, draw: 0, shut: 0, errors: 0 }; this.per = {}; this.tc = {};
-    this.lines.forEach((l) => {
-        const p = parse(l);
+    const st = tallyOf(this.lines.map(parse));
+    this.c = st.c; this.per = st.per; this.tc = st.tc;
+};
+/** The counts of a list of parsed lines: { c, per, tc } as a BlackBox keeps them. */
+function tallyOf(parsed) {
+    const st = { c: { up: 0, lost: 0, locked: 0, refused: 0, build: 0, draw: 0, shut: 0, errors: 0 }, per: {}, tc: {} };
+    parsed.forEach((p) => {
         if (!p) return;
         const at = p.text.indexOf(' | ');
-        this._tally(p.lvl, at < 0 ? p.text : p.text.slice(0, at), at < 0 ? '' : p.text.slice(at + 3));
+        BlackBox.prototype._tally.call(st, p.lvl, at < 0 ? p.text : p.text.slice(0, at), at < 0 ? '' : p.text.slice(at + 3));
     });
-};
+    return st;
+}
+/** Trouble codes from a tally's tc, worst first: [{ code, text }]. */
+function codesOf(tc) {
+    return Object.keys(tc).map((k) => tc[k])
+        .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.n - a.n || (a.theme < b.theme ? -1 : 1))
+        .map((e) => {
+            const L = LETTER[e.kind], code = L + Math.min(9, e.n) + (e.theme ? '-' + e.theme.slice(0, 3).toUpperCase() : '') + (e.where ? '-' + e.where : '');
+            let text = plural(e.n, MEANS[L][1]) + (e.theme ? ' on ' + e.theme.charAt(0).toUpperCase() + e.theme.slice(1) : '');
+            if (e.where) text += ', last in ' + MODE_NAMES[e.where.charAt(0)] + (e.where.charAt(1) === 'X' ? '' : ', ' + SPEEDS[+e.where.charAt(1)]);
+            return { code: code, text: text };
+        });
+}
 /** One line into the counts: the totals, the totals of its theme, and its trouble code (kind and theme) with where it last was. */
 BlackBox.prototype._tally = function (lvl, text, snap) {
     const c = this.c, k = kindOf(text);
@@ -177,6 +209,7 @@ BlackBox.prototype._line = function (now, lvl, text, snap) {
     }
     this._tally(lvl, text, s);
     this._write(new Date(now).toISOString().slice(0, 19) + 'Z ' + lvl + ' ' + line);
+    if (/^app started|^drive started/.test(text)) this._keep();
 };
 /** A log like `log` whose info, warn and error lines are also recorded. */
 BlackBox.prototype.tee = function (log) {
@@ -193,16 +226,56 @@ BlackBox.prototype.counts = function () { const c = this.c; return { up: c.up, l
 /** The trouble codes, worst first: [{ code, text }] where text says it in plain words. Empty with no trouble. */
 BlackBox.prototype.codes = function () {
     try {
-        const tc = this.tc;
-        return Object.keys(tc).map((k) => tc[k])
-            .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.n - a.n || (a.theme < b.theme ? -1 : 1))
-            .map((e) => {
-                const L = LETTER[e.kind], code = L + Math.min(9, e.n) + (e.theme ? '-' + e.theme.slice(0, 3).toUpperCase() : '') + (e.where ? '-' + e.where : '');
-                let text = plural(e.n, MEANS[L][1]) + (e.theme ? ' on ' + e.theme.charAt(0).toUpperCase() + e.theme.slice(1) : '');
-                if (e.where) text += ', last in ' + MODE_NAMES[e.where.charAt(0)] + (e.where.charAt(1) === 'X' ? '' : ', ' + SPEEDS[+e.where.charAt(1)]);
-                return { code: code, text: text };
-            });
+        return codesOf(this.tc);
     } catch (e) { return []; }
+};
+/**
+ * The record by drive, oldest first: [{ began: 'MM-DD hh:mm:ss', lines: [parsed], codes: [{ code, text }] }]. At most
+ * DRIVES of them: older drives are dropped from the record as a new one begins.
+ */
+BlackBox.prototype.drives = function () {
+    try {
+        const all = this.lines.map(parse).filter((p) => p), at = driveStarts(all.map((p) => p.text));
+        return at.map((from, i) => {
+            const lines = all.slice(from, i + 1 < at.length ? at[i + 1] : all.length);
+            return { began: lines[0].day + ' ' + lines[0].time, lines: lines, codes: codesOf(tallyOf(lines).tc) };
+        });
+    } catch (e) { return []; }
+};
+/** A new drive has begun: keep the last DRIVES drives, the file rewritten whole (once a drive, at most). */
+BlackBox.prototype._keep = function () {
+    try {
+        const at = driveStarts(this.lines.map((l) => { const p = parse(l); return p ? p.text : ''; }));
+        if (at.length <= DRIVES) return;
+        this.lines = this.lines.slice(at[at.length - DRIVES]);
+        this.bytes = this.lines.reduce((n, l) => n + Buffer.byteLength(l) + 1, 0);
+        this._count();
+        if (!this.file) return;
+        fs.writeFileSync(this.file + '.tmp', this.lines.join('\n') + '\n');
+        fs.renameSync(this.file + '.tmp', this.file);
+    } catch (e) { /* kept as it is */ }
+};
+/**
+ * Everything kept, as text for a file (Settings > Send report > Save to USB): the code, then each drive, the latest
+ * first, with its own code and every line of it in the order it happened.
+ */
+BlackBox.prototype.full = function (status) {
+    try {
+        const out = [], ds = this.drives(), show = (p) => p.day + ' ' + p.time + ' ' + p.lvl + ' ' + p.text;
+        out.push('Bimmer\'D ' + this.version + ' record. Times are UTC as the car has them. No VIN, no position.');
+        if (status) out.push('Now: ' + one(status).slice(0, 120));
+        out.push('Code: ' + this.codeLine(12));
+        this.codes().forEach((k) => out.push('  ' + k.code + ': ' + k.text));
+        out.push('Kept: the last ' + DRIVES + ' drives, power on to off.');
+        for (let i = ds.length - 1; i >= 0; i--) {
+            const d = ds[i];
+            out.push('');
+            out.push('== Drive ' + (i + 1) + ' of ' + ds.length + (i === ds.length - 1 ? ' (the latest)' : '') + ', began ' + d.began + ': ' + (d.codes.length ? d.codes.map((k) => k.code).join(' ') : 'OK'));
+            d.lines.forEach((p) => out.push(show(p)));
+        }
+        if (!ds.length) out.push('Nothing recorded yet.');
+        return out.join('\n') + '\n';
+    } catch (e) { return 'Bimmer\'D record: could not be made (' + (e && e.message || e) + ')\n'; }
 };
 /** The record as one line to type or say: "BD013 OK", "BD013 C2-CIR-P2 L1-CIR-P2", at most `max` codes then "+<how many more>". */
 BlackBox.prototype.codeLine = function (max) {
@@ -230,6 +303,8 @@ BlackBox.prototype.brief = function (status, fits) {
         const add = (l) => { if (fits(out.concat([l]).join('\n'))) { out.push(l); return true; } return false; };
         if (!add('Bimmer\'D ' + this.version + (all.length ? ', since ' + all[0].day + ' ' + all[0].time + ' UTC' : ''))) return '';
         add('code: ' + this.codeLine(12));
+        const ds = this.drives();
+        if (ds.length) add('drives kept: ' + ds.length + ', this drive: ' + (ds[ds.length - 1].codes.length ? ds[ds.length - 1].codes.map((k) => k.code).join(' ') : 'OK'));
         add('up ' + c.up + ', restarts ' + c.lost + ', refusals ' + c.refused + ', locks ' + c.locked + ', errors ' + c.errors);
         if (status) add('now: ' + one(status).slice(0, 80));
         Object.keys(this.per).filter((t) => this.per[t].lost || this.per[t].refused || this.per[t].locked)
@@ -263,4 +338,4 @@ BlackBox.prototype.report = function (status) {
     } catch (e) { return 'Bimmer\'D report: could not be made (' + (e && e.message || e) + ')'; }
 };
 
-module.exports = { BlackBox: BlackBox, kindOf: kindOf, parse: parse, explain: explain, where: where, MAX_BYTES: MAX_BYTES, KEEP_BYTES: KEEP_BYTES, BURST: BURST, BURST_MS: BURST_MS };
+module.exports = { BlackBox: BlackBox, kindOf: kindOf, parse: parse, explain: explain, where: where, driveStarts: driveStarts, DRIVES: DRIVES, MAX_BYTES: MAX_BYTES, KEEP_BYTES: KEEP_BYTES, BURST: BURST, BURST_MS: BURST_MS };

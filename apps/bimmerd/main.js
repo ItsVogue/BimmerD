@@ -27,6 +27,28 @@ const { BlackBox } = require('./blackbox.js');
 
 // the project's report form (tools/package.py writes it into the repository: .github/ISSUE_TEMPLATE/report.yml)
 const REPORT_URL = 'https://github.com/ItsVogue/BimmerD/issues/new';
+const RENDER_LOG = '/var/opt/cluster-render/log/cluster-render.log';
+const DRIVE_LOOK_MS = 2000, DRIVE_SETTLE_MS = 20000;
+
+/**
+ * The black box keeps its record by drive (blackbox.js): the app starting begins one, and where the head unit stays up
+ * between drives the car going off and coming on again does. This writes those two lines as the car's state changes
+ * (looked at every 2 s; not in the first 20 s, while the car's state is still arriving).
+ */
+function driveMarks(car, box) {
+    const began = Date.now();
+    let off = null;
+    const t = setInterval(() => {
+        try {
+            if (Date.now() - began < DRIVE_SETTLE_MS) return;
+            const now = car.vehicle() === 'drop';
+            if (off !== null && now !== off) box.add('I', now ? 'drive ended' : 'drive started');
+            off = now;
+        } catch (e) { /* looked at again */ }
+    }, DRIVE_LOOK_MS);
+    if (t.unref) t.unref();
+    return t;
+}
 
 /** The car's state in a few words, for the black box's lines (blackbox.js): only what the car has sent. */
 function snapshot(car) {
@@ -54,6 +76,11 @@ function reportRow(ctx, box, app) {
         open: () => send.sendSheet({
             code: () => box.codeLine(4),
             codes: () => box.codes(),
+            // Save to USB: everything kept (the last 3 drives) with the ends of the app's and the display service's logs, as one text file
+            save: () => send.saveUsb({
+                text: () => box.full(app.status()),
+                logs: [{ name: 'App log', file: path.join(ctx.dataDir, ctx.spec.id + '.log') }, { name: 'Display service log', file: cfg.renderLog || RENDER_LOG }],
+            }).then((r) => { box.add('I', 'save to USB: ' + r.line); return r; }),
             url: () => { const code = box.codeLine(4); return send.link(base, ver, box.brief(app.status(), (text) => Buffer.byteLength(send.enc(text)) <= send.room(base, ver, code)), code); },
         }),
     });
@@ -121,6 +148,7 @@ function boot(ctx) {
             box = new BlackBox({ dir: ctx.dataDir, version: ctx.spec.version, snap: () => snapshot(car) });
             log = box.tee(ctx.log);
             box.add('I', 'app started, version ' + ctx.spec.version + ', node ' + process.version);
+            driveMarks(car, box);
         } catch (e) { box = null; log = ctx.log; ctx.log.warn('black box: ' + (e && e.message || e)); }
         const sock = process.env.BIMMERD_SOCKET || cfg.socketPath || DEFAULT_SOCKET;
         const engine = new Engine(ctx.spec.id, sock, (s) => log.info(s), artpack.open(path.join(__dirname, 'art')));
