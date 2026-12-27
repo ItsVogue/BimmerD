@@ -135,6 +135,11 @@ in the code for ever. For the whole of it, plug a USB stick into the car and pre
 page: it writes one text file to the stick's `BimmerD` folder with all three drives line by line and the ends of
 the app's logs. Attach that file to your report.
 
+**Bottom edge cover (trial).** The bottoms of BMW's own dial frames can show as thin lines just under a theme.
+Settings > Bottom edge cover paints black over that strip, 8 pixels at a time. Raise it until the lines are gone and
+stop there: BMW's gear letter and bottom bar sit just below, and covering them may make the cluster draw black
+boxes. Off removes the cover.
+
 Reading a code: `BD013` is the app version (0.1.3) and `OK` means no trouble. Each part after it is one kind of
 trouble on one theme, `C2-CIR-P2`:
 

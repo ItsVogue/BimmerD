@@ -2,7 +2,7 @@
   "id": "bimmerd",
   "title": "Bimmer'D",
   "description": "Instrument cluster themes drawn at the display's full sharpness, each showing more in Sport and more again in Sport Plus. Needs cluster-render 0.8.11 or newer.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "vendor": "custom",
   "loggingId": "BMRD",
   "autostart": true,
@@ -263,6 +263,38 @@
       "label": "BMW lists and assist view",
       "type": "bool",
       "default": true
+    },
+    {
+      "key": "bottomCover",
+      "label": "Bottom edge cover (trial)",
+      "type": "choice",
+      "default": "0",
+      "options": [
+        [
+          "0",
+          "Off"
+        ],
+        [
+          "8",
+          "8 px"
+        ],
+        [
+          "16",
+          "16 px"
+        ],
+        [
+          "24",
+          "24 px"
+        ],
+        [
+          "32",
+          "32 px"
+        ],
+        [
+          "40",
+          "40 px"
+        ]
+      ]
     },
     {
       "key": "mhdCheck",

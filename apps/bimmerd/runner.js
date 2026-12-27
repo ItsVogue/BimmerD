@@ -145,6 +145,27 @@ App.prototype._down = function (why) {
     this._guard('windows', () => { for (let i = 0; i < 2; i++) this._cut(i, null); });
 };
 
+/**
+ * "Bottom edge cover" (a setting, off unless the driver turns it on): a plain black strip from the theme's bottom
+ * edge (y 644) down by the chosen number of pixels, over the bottoms of BMW's own dial frames that show there. It
+ * is a trial: BMW's gear letter and bottom bar are in the same band, and covering those is reported to make the
+ * cluster draw black boxes, so it grows in small steps and is never more than COVER_MAX. Read every tick, so a
+ * change shows at once; it is one of the theme's layers, so it hides and comes down with the theme.
+ */
+const COVER_Y = 644, COVER_MAX = 40;
+const COVER_FS = 'precision mediump float;\nvoid main(){gl_FragColor=vec4(0.0,0.0,0.0,1.0);}\n';
+App.prototype._cover = function () {
+    const e = this.engine;
+    if (typeof e.group !== 'function' || typeof e.dropGroup !== 'function') return;
+    let want = parseInt(this.get('bottomCover'), 10);
+    want = want > 0 ? Math.min(COVER_MAX, want) : 0;
+    if (want === this.coverH) return;
+    if (this.cover) { e.dropGroup(this.cover); this.cover = null; }
+    this.coverH = want;
+    if (want) this.cover = e.group(() => { e.effect({ x: 0, y: COVER_Y, w: 1920, h: want, z: 0, fs: COVER_FS, blend: 'none' }); });
+    this.log.info('bottom edge cover: ' + (want ? want + ' px' : 'off'));
+};
+
 App.prototype._up = function (id) {
     const cr = this.engine.cr;
     if (cr && cr.texts === false) {          // a display service too old for text: the theme would be up with no readouts
@@ -165,6 +186,8 @@ App.prototype._up = function (id) {
         return;
     }
     this.shown = id; this.update = update; this.vehMoved = false;
+    this.cover = null; this.coverH = 0;
+    this._guard('cover', () => this._cover());
     // the trial runs from the moment the cluster shows the panel (it can wait behind BMW's own start-up for a while)
     const told = !!(cr && cr.on);
     this.trialWait = told && this.panel !== 'shown';
@@ -232,6 +255,7 @@ App.prototype._tick = function () {
         if (this.map !== mapRaw && now - this.mapAt >= (this.settleMs ? MAP_DWELL_MS : 0)) this.map = mapRaw;
         st.bmw = { map: this.map, warning: !!(bmw && bmw.warning) };
         this.update(st);
+        this._guard('cover', () => this._cover());
         if (typeof this.engine.settle === 'function') this.engine.settle();
         this.fails = 0;
         if (this.trialAt && now - this.trialAt > TRIAL_MS) {
