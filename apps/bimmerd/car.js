@@ -118,15 +118,21 @@ const KNOWN_CONDITIONS = [1, 2, 3, 5, 7, 8, 10, 12];
 
 /** The driving experience switch: 1 Sport, 2 Sport+, 3 Sport individual, 4-6 Comfort, 7-9 Eco Pro, 10 Adaptive. */
 function modeOf(raw) {
-    const v = enumOf(raw);
+    let v = enumOf(raw);
     if (isNum(v)) {
         if (v === 2) return 'sportplus';
         if (v === 1 || v === 3) return 'sport';
         if (v >= 7 && v <= 9) return 'eco';
         if ((v >= 4 && v <= 6) || v === 10) return 'comfort';
-        return null;
+        // plug-in hybrids (bimmer-lab, seen on a 330e): 15, 16, 23 sport, 28 boost, 18 eco, the rest of 17-22 comfort
+        if (v === 15 || v === 16 || v === 23 || v === 28) return 'sport';
+        if (v === 18) return 'eco';
+        if (v >= 17 && v <= 22) return 'comfort';
+        return v === 0 || (v >= 61 && v <= 63) ? undefined : null;      // undefined: 'no mode', said without a warning
     }
     if (typeof v !== 'string') return null;
+    v = v.replace(/^PHEV_/, '');
+    if (v.indexOf('BOOST') === 0) return 'sport';
     if (v.indexOf('SPORT') === 0) return /PLUS|EXPERT/.test(v) ? 'sportplus' : 'sport';
     if (v.indexOf('ECO') === 0 || v.indexOf('EFFICIEN') === 0) return 'eco';
     if (v.indexOf('COMFORT') === 0 || v.indexOf('ADAPTIVE') === 0) return 'comfort';
@@ -143,12 +149,14 @@ function Car(log, opts) {
     const o = opts || {};
     this.log = log || { info: function () {}, warn: function () {} };
     this.tankLitres = o.tankLitres > 0 ? o.tankLitres : 59;      // the G20 M340i's tank
-    this.now = o.now || Date.now;
+    // not the head unit's clock: that one was seen to jump back 452 days while an app ran (JittersCluster)
+    this.now = o.now || function () { const t = process.hrtime(); return t[0] * 1000 + t[1] / 1e6; };
     this.v = { rpm: 0, speedKmh: 0, oilC: 0, coolantC: 0, boostBar: 0, torqueNm: 0, fuelL: null, rangeKm: 0, outsideC: 0 };
     this.have = {};            // which readings the car has sent
     this.bad = {};             // since when the car has marked a reading invalid, with no good value after it
     this.at = {};              // when each last came
-    this.gear = undefined; this.stage = undefined; this.program = null;
+    this.gears = { box: null, sel: null, disp: null };      // the gear from each place a car has it: { stage, gear } or null
+    this.program = null;
     this.mode = 'comfort'; this.fesWorks = false; this.mDrive = false;
     this.clock = null;         // { ms: time of day, at: when we got it }
     this.condition = undefined; this.conditionKnown = null;
@@ -198,19 +206,21 @@ Car.prototype._handlers = function () {
     });
     add(VINFO, 'statusGearboxDrive', (v) => {
         const g = gearOf(v.statusActualGearDrive), s = STAGES[enumOf(v.statusActualStageDrive)];
-        if (s !== undefined) { self.stage = s; self.have.gear = true; }
-        if (g !== undefined) { self.gear = g; self.have.gear = true; }
+        const b = self.gears.box || (self.gears.box = { stage: undefined, gear: undefined });
+        if (s !== undefined) b.stage = s;
+        else if (g === 0 && b.stage === 'D') b.stage = undefined;      // N or P now: the D heard before no longer holds
+        if (g !== undefined) b.gear = g;
+        if (b.stage === undefined && b.gear === undefined) self.gears.box = null;
         self.seen++;
     });
-    // the same from the two other places a car has it; whichever the car sends (the last one heard counts)
-    const other = (name, got, raw) => {
+    // the same from the two other places a car has it. Each keeps its own last value, and a value that cannot be read
+    // clears it (a manual sends R with reverse in and 'no value' otherwise: that R must not stay). _gear() picks.
+    const other = (key, name, got, raw) => {
         self._once('gear:' + name, 'gear: from ' + name + ' (' + JSON.stringify(raw) + ')');
-        if (!got) return;
-        if (got.stage !== undefined || got.gear !== 0) self.stage = got.stage;
-        self.gear = got.gear; self.have.gear = true; self.seen++;
+        self.gears[key] = got || null; self.seen++;
     };
-    add(VINFO, 'DataPowerTrain2', (v) => { other('DataPowerTrain2', selectionOf(v.statusGearSelectionDrive), v.statusGearSelectionDrive); });
-    add(POWERTRAIN, 'dataDisplayGearboxSecure', (v) => { other('the cluster\'s own gear', displayGearOf(v), [v.dummy1, v.dummy4]); });
+    add(VINFO, 'DataPowerTrain2', (v) => { other('sel', 'DataPowerTrain2', selectionOf(v.statusGearSelectionDrive), v.statusGearSelectionDrive); });
+    add(POWERTRAIN, 'dataDisplayGearboxSecure', (v) => { other('disp', 'the cluster\'s own gear', displayGearOf(v), [v.dummy1, v.dummy4]); });
     add(MDRIVE, 'dataDisplayGearbox', (v) => {
         const raw = enumOf(v.displayProgramGearbox);
         self.program = PROGRAMS[raw] || null;
@@ -220,12 +230,13 @@ Car.prototype._handlers = function () {
         const m = mModeOf(v);
         if (!m || self.fesWorks) return;
         if (!self.mDrive) self.log.info('drive mode: from M Drive (M Setup\'s engine mode)');
-        self.mDrive = true; self.mode = m;
+        self.mDrive = true; self.mode = m; self.have.mode = true; self.seen++;
     });
     add(FES, 'statusFESVehicleDynamicSwitchHMI', (v) => {
         const raw = v.actualValueModeDrivingExperience;
         if (raw === undefined || raw === null) return;
         const m = modeOf(raw);
+        if (m === undefined) return;
         if (!m) { self._once('mode:' + raw, 'drive mode not recognised: ' + JSON.stringify(raw) + ' (kept ' + self.mode + ')'); return; }
         if (m !== 'comfort') self.fesWorks = true;
         if (self.mDrive && !self.fesWorks) return;       // an M car: M Drive has the mode
@@ -235,7 +246,7 @@ Car.prototype._handlers = function () {
     add(FES, 'statusSwitchDriveDynamicSport2', (v) => {
         const raw = v.displayBoostPressure;
         if (!isNum(raw) || self._bad('boostBar', raw === 255)) return;
-        self._put('boostBar', raw * 0.01);
+        self._put('boostBar', raw);       // in the car's own pressure unit: scaled when read (_boostBar)
     });
     add(FES, 'statusActualValueTorque2', (v) => {
         // 12 bit, 0.5 Nm a step with 0 Nm at 2047; 4095 and up is 'no value'
@@ -275,17 +286,22 @@ Car.prototype._handlers = function () {
         const t = v.temperatureExterior;
         if (isNum(t) && !self._bad('outsideC', t === 255)) self._put('outsideC', t * 0.5 - 40);
     });
-    add(VCOND, 'VehicleCondition', (v) => {
+    // some cars send only the copy without a checksum (the kit's condition.js): both are heard. One copy saying
+    // 'no value' does not count while the other has named the state within the last three seconds.
+    const condition = (field) => (v) => {
         const raw = enumOf(v.statusConditionVehicle);
         if (raw === undefined || raw === null) return;
         const n = isNum(raw) ? raw : CONDITIONS[raw];
         const known = KNOWN_CONDITIONS.indexOf(n) >= 0;
+        if (!known && self.condBy && self.condBy !== field && self.now() - self.condAt < 3000) return;
         const before = self.vehicle();
         self.conditionKnown = known;
-        if (known) self.condition = n;
+        if (known) { self.condition = n; self.condAt = self.now(); self.condBy = field; }
         else self._once('cond:' + raw, 'vehicle state not known: ' + JSON.stringify(raw) + ' (nothing new is drawn while it lasts)');
         if (self.vehicle() !== before) self.log.info('vehicle state ' + (known ? n : JSON.stringify(raw)) + ': ' + self.vehicle());
-    });
+    };
+    add(VCOND, 'VehicleCondition', condition('crc'));
+    add(VCOND, 'vehicleConditionNoCrc', condition('plain'));
     return h;
 };
 
@@ -326,17 +342,28 @@ Car.prototype.vehicle = function () {
     return 'free';
 };
 
+/** The gear as the car has it now: the gearbox's own message first, then the selection, then the cluster's own gear
+ *  (the order the MGU App Kit reads them in); null when none has a value. */
+Car.prototype._gear = function () { const g = this.gears; return g.box || g.sel || g.disp || null; };
 Car.prototype._gearText = function () {
-    const st = this.stage, g = this.gear;
+    const src = this._gear();
+    if (!src) return '';                              // no reading: themes print dashes (state().have.gear)
+    const st = src.stage, g = src.gear;
     if (st === 'P' || st === 'R' || st === 'N') return st;
     if (g === -1) return 'R';
-    if (g === 0 || g === undefined) return st === 'D' ? 'D' : (this.v.speedKmh < 1 ? 'P' : 'D');
-    return (this.program || 'D') + g;
+    if (g === 0 || g === undefined) return st === 'D' ? 'D' : (this.v.speedKmh < 1 ? 'P' : 'N');      // never an invented D
+    return st === 'D' ? (this.program || 'D') + g : String(g);      // a manual, or the lever's place not known: the bare gear
+};
+
+/** Boost in bar. The car sends it in the unit it is set to show: 0.01 bar (or 1 kPa) a step, but 0.1 psi a step on a
+ *  car set to psi (car_vitals, issue #186). Scaled here, as the unit can arrive after the first value. */
+Car.prototype._boostBar = function () {
+    return this.carUnits.pressure === 'psi' ? this.v.boostBar * 0.1 / 14.5038 : this.v.boostBar * 0.01;
 };
 
 Car.prototype._time = function (clock) {
     if (!this.clock) return '';
-    const t = (this.clock.ms + (this.now() - this.clock.at)) % 86400000;
+    const D = 86400000, t = (((this.clock.ms + (this.now() - this.clock.at)) % D) + D) % D;
     return clockText(Math.floor(t / 3600000), Math.floor(t / 60000) % 60, clock);
 };
 
@@ -369,7 +396,7 @@ Car.prototype.prefs = function (get) {
 Car.prototype._real = function () {
     const now = this.now(), h = this.have, bad = this.bad;
     const ok = (k) => h[k] === true && !(bad[k] && now - bad[k] > STALE_MS);
-    return { speedKmh: ok('speedKmh'), rpm: ok('rpm'), gear: h.gear === true, mode: h.mode === true,
+    return { speedKmh: ok('speedKmh'), rpm: ok('rpm'), gear: this._gear() !== null, mode: h.mode === true,
         oilC: ok('oilC'), coolantC: ok('coolantC'), boostBar: ok('boostBar'), fuel: ok('fuelL'), rangeKm: ok('rangeKm'),
         time: h.time === true, outsideC: ok('outsideC'), powerKw: ok('torqueNm') && ok('rpm') };
 };
@@ -387,7 +414,7 @@ Car.prototype.state = function (p) {
         pressure: o.pressure === 'psi' || o.pressure === 'bar' ? o.pressure : units === 'us' ? 'psi' : 'bar',
         clock: o.clock === '12' ? '12' : '24',
         keep: { map: k.map === 'off' || k.map === 'always' ? k.map : 'auto', warnings: k.warnings !== false, service: k.service !== false, lists: k.lists !== false },
-        oilC: have.oilC ? v.oilC : 0, coolantC: have.coolantC ? v.coolantC : 0, boostBar: have.boostBar ? v.boostBar : 0,
+        oilC: have.oilC ? v.oilC : 0, coolantC: have.coolantC ? v.coolantC : 0, boostBar: have.boostBar ? this._boostBar() : 0,
         fuel: fuel, rangeKm: have.rangeKm ? v.rangeKm : 0, time: this._time(o.clock), outsideC: have.outsideC ? v.outsideC : 0,
         powerKw: have.powerKw ? v.torqueNm * v.rpm / 9549.3 : 0,
         have: have,
@@ -397,7 +424,7 @@ Car.prototype.state = function (p) {
 /** One line for the app's status row: what the car has sent. */
 Car.prototype.text = function () {
     const want = ['rpm', 'speedKmh', 'gear', 'mode', 'oilC', 'boostBar', 'fuelL', 'time'];
-    const miss = want.filter((k) => !this.have[k]);
+    const miss = want.filter((k) => (k === 'gear' ? !this._gear() : !this.have[k]));
     return miss.length ? 'waiting for ' + miss.join(', ').replace('speedKmh', 'speed').replace('oilC', 'temperatures').replace('boostBar', 'boost').replace('fuelL', 'fuel')
         : 'all car data in';
 };
@@ -415,7 +442,7 @@ Car.SIGNALS = (function () {
     s[VEHICLE] = { statusNewCurrentUnitsStatusExt: 'rs' };
     s[MDRIVE] = { dataDisplayGearbox: 's', controlDisplayMSystems: 'rs', _optional: 'S or M next to the gear; an M car\'s drive mode' };
     s[ENV] = { ExteriorTemperature: 's' };
-    s[VCOND] = { VehicleCondition: 's', _optional: 'the car switching off: nothing new is drawn while it does' };
+    s[VCOND] = { VehicleCondition: 's', vehicleConditionNoCrc: 's', _optional: 'the car switching off: nothing new is drawn while it does' };
     return s;
 }());
 Car.modeOf = modeOf;

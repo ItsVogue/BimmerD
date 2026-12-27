@@ -25,20 +25,7 @@ function headUnit(stage, o) {
     const live = !!o.live, out = o.dataDir;
     const kitDir = path.join(stage, 'source', 'javascript', 'kit');
     const spec = JSON.parse(fs.readFileSync(path.join(kitDir, 'app-spec.json'), 'utf8'));
-    const baseLog = o.log || { info: console.log, warn: console.warn, error: console.error, debug: () => {} };
-    // as kit/mgu.js: the full log (fulllog.js) in the data folder, on with the "fullLog" setting (live only)
-    let full = null;
-    try {
-        const { FullLog } = require(path.join(kitDir, 'fulllog'));
-        if (live && out) full = new FullLog(path.join(out, spec.id + '-full.log'), () => spec.id + ' ' + spec.version + ' (bench)');
-    } catch (e) { /* a kit without it */ }
-    const log = {};
-    ['info', 'warn', 'error', 'debug'].forEach((l) => {
-        log[l] = (...a) => {
-            if (full) full.line(l.toUpperCase(), a.map((x) => x && x.stack || (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' '));
-            return baseLog[l].apply(baseLog, a);
-        };
-    });
+    const log = o.log || { info: console.log, warn: console.warn, error: console.error, debug: () => {} };
     const src = fs.readFileSync(path.join(kitDir, 'mgu.js'), 'utf8').replace(/\r\n/g, '\n');
     const { Settings } = (() => {
         // reuse the real Settings class without loading the SDK
@@ -83,11 +70,6 @@ function headUnit(stage, o) {
     const themeFn = () => require(path.join(kitDir, 'themes')).theme(settings.get('theme'));
     const { Display } = require(path.join(kitDir, 'display'));
     settings.onChange = settings.onChange || (() => {});
-    if (full) {
-        if (settings.get('fullLog') === true) full.set(true, 'app start');
-        settings.onChange((k, v) => { if (k === 'fullLog') full.set(v === true, 'turned on'); });
-        process.on('exit', () => full.flush());
-    }
     display = hu.display = new Display(ui, log, spec, settings, themeFn);
     if (live) ui.display = display;
     else {
@@ -97,17 +79,22 @@ function headUnit(stage, o) {
     }
     const WIDGETS = hu.WIDGETS = [{ spawnId: 1, big: false, size: 1, visible: true }, { spawnId: 2, big: true, size: 2, visible: true }];
     hu.widgetFn = null;
+    hu.settingsRows = [];
     const ctx = hu.ctx = {
-        ui, settings, spec, dataDir: out, log, display, fullLog: full,
+        ui, settings, spec, dataDir: out, log, display,
         canvas: (w, h) => display.canvas(w, h),
         onTab(fn) { display.onTab = fn; },
         // as kit/mgu.js: the kit's own screen (tabs, page buttons, sheets, scrolling) where the renderer has the app
         onTap(fn) { display.onTap = fn; },
+        onTouch(fn) { display.onTouch = fn; },
         sheet: (sh) => display.openSheet(sh),
+        // as mgu.js: the app's own rows at the bottom of the drawn settings
+        settingsRow(row) { if (row && row.label) hu.settingsRows.push(row); },
         hideButton(id) { display.hideButton(id); },
         onScroll(fn) { display.onScroll = fn; },
         onLayout(fn) { display.onLayout(fn); },
         controller: { grab(on) { display.grab(on); }, onInput(fn) { display.onCcu = fn; } },
+        wheel: { hold() {}, onInput() {}, available: () => false },
         signals: live ? liveSignals(hu) : { watch: async (iface) => ({ iface, error: 'preview' }), proxy: async () => { throw new Error('preview'); } },
         theme: themeFn,
         loop: live ? liveLoop(hu) : (n, fps, fn) => { loops[n] = fn; return { stop() {}, kick() {} }; },
@@ -120,18 +107,35 @@ function headUnit(stage, o) {
             } : null,
     };
 
+    // as mgu.js: Stop all and Settings history at the settings' top and bottom, the red strip while Stop all is on
+    // (kitpages.js kitRows; a kit without them, an older app, gets neither)
+    if (live) {
+        try {
+            const kitpages = require(path.join(kitDir, 'kitpages'));
+            const { Panic } = require(path.join(kitDir, 'panic'));
+            if (kitpages.kitRows) {
+                // (the PC's temp folder: /tmp is the car's, and on Windows it may not exist)
+                if (!process.env.MGU_PANIC_DIR) process.env.MGU_PANIC_DIR = require('os').tmpdir();
+                const panic = hu.panic = new Panic(spec.id), fns = [];
+                const kr = kitpages.kitRows({ panic, saved: () => settings });
+                ctx.kitFirstRows = kr.first;
+                ctx.kitRows = kr.rows;
+                ctx.onPanic = (fn) => { fns.push(fn); if (panic.on) { try { fn(true, panic.by); } catch (e) { log.error('stop all', e); } } };
+                panic.watch((on, by) => fns.forEach((fn) => { try { fn(on, by); } catch (e) { log.error('stop all', e); } }));
+                const image = ui.image;
+                ui.image = (name, cv, cell) => {
+                    if (panic.on && cv && typeof cv.roundRect === 'function') kitpages.banner(cv, themeFn(), { by: panic.by, resume: () => panic.set(false) });
+                    return image(name, cv, cell);
+                };
+            }
+        } catch (e) { log.warn('kit rows: ' + e); }
+    }
+
     hu.start = () => {
         const realLoad = Module._load;
         const run = live ? async (impl) => {
-            // as mgu.js: impl.background (app.json "autostart"; o.noScreens = the car started the app without its
-            // screens, so only that runs), the settings screen / sheet, the app, then its entry state opened
-            if (impl.background) {
-                try {
-                    ctx.background = await impl.background({ app: null, log: ctx.log, settings, signals: ctx.signals, spec, dataDir: ctx.dataDir });
-                } catch (e) { log.error('background start', e); }
-                if (o.noScreens) { log.info('no screens for this start: running in the background'); return ctx; }
-            }
-            try { await wireSettings(src, kitDir, spec)(ctx); } catch (e) { log.error('settings screen', e); }
+            // as mgu.js: the settings screen / sheet, the app, then its entry state opened
+            try { await wireSettings(src, kitDir, spec, hu.settingsRows)(ctx); } catch (e) { log.error('settings screen', e); }
             try { await impl.start(ctx); } catch (e) { log.error('app start', e); }
             log.info('initialized');
             if (!o.closed) ui.open(main);           // (closed: started in the background, as after the user left it)
@@ -147,10 +151,12 @@ function headUnit(stage, o) {
 }
 
 /** mgu.js's wireSettings (the Settings button: the drawn sheet, else the HMI's screen), taken from the app's kit. */
-function wireSettings(src, kitDir, spec) {
+function wireSettings(src, kitDir, spec, rows) {
     const m = src.match(/function wireSettings[\s\S]*?\n}\n/);
     if (!m) return () => {};
-    return new Function('listSheet', 'SPEC', m[0] + '\nreturn wireSettings;')(require(path.join(kitDir, 'sheet')).listSheet, spec);
+    // (its QR log row: the app's log as mgu.js keeps it, in the data folder, the emulator's working folder)
+    return new Function('listSheet', 'SPEC', 'settingsRows', 'qrLogSheet', 'LOG_FILE', m[0] + '\nreturn wireSettings;')(
+        require(path.join(kitDir, 'sheet')).listSheet, spec, rows || [], require(path.join(kitDir, 'qrlog')).qrLogSheet, path.join(process.cwd(), spec.id + '.log'));
 }
 
 /**
@@ -218,7 +224,7 @@ function liveUi(hu, displayOf, softImage) {
 function liveLoop(hu) {
     return (stateName, fps, fn) => {
         const { ui, display, log } = hu;
-        let timer = null, on = false, running = false, frames = 0, spent = 0, holdUntil = 0;
+        let timer = null, on = false, running = false, frames = 0, spent = 0;
         const gpuOn = () => display.active(stateName);
         const tick = async () => {
             timer = null;
@@ -237,18 +243,12 @@ function liveLoop(hu) {
         };
         const schedule = (dt) => {
             if (!on || timer !== null || running) return;
-            // the renderer ticks when it can take the next frame; 250 ms is the safety net if none comes. The next
-            // frame waits twice what this one took, an unchanged one the loop's rate and eight times it, up to 2 s (mgu.js)
-            if (gpuOn()) {
-                const hold = display.unchanged ? Math.min(2000, Math.max(1000 / fps, 8 * (dt || 0))) : 2 * (dt || 0);
-                holdUntil = Date.now() + hold;
-                timer = setTimeout(tick, display.unchanged ? hold : Math.max(hold, display.gpu.waiting ? 250 : 16));
-            } else timer = setTimeout(tick, Math.max(15, 1000 / fps - (dt || 0)));
+            // the renderer ticks when it can take the next frame; 250 ms is the safety net if none comes
+            if (gpuOn()) timer = setTimeout(tick, display.gpu.waiting ? 250 : 16);
+            else timer = setTimeout(tick, Math.max(15, 1000 / fps - (dt || 0)));
         };
         display.onTick(() => {
             if (!on || running) return;
-            const wait = holdUntil - Date.now();
-            if (wait > 0 && gpuOn()) { if (timer !== null) clearTimeout(timer); timer = setTimeout(tick, wait); return; }
             if (timer !== null) { clearTimeout(timer); timer = null; }
             if (gpuOn()) tick(); else schedule(0);
         });

@@ -54,7 +54,17 @@
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s",
+      "vehicleConditionNoCrc": "s",
       "_optional": "the car switching off: nothing new is drawn while it does"
+    },
+    "com.harman.infotainment.systemfunctions.tasu.tasu.InternalTasu": {
+      "_instances": "SystemFunctionsInternalTasuInst1",
+      "_methods": [
+        "sendTasuRequest"
+      ],
+      "_broadcasts": [
+        "sendTasuResponse"
+      ]
     }
   },
   "screens": [
@@ -84,6 +94,7 @@
       "label": "Theme",
       "type": "choice",
       "default": "off",
+      "hidden": true,
       "options": [
         [
           "off",
@@ -236,11 +247,20 @@
       "label": "BMW lists and assist view",
       "type": "bool",
       "default": true
+    },
+    {
+      "key": "mhdCheck",
+      "label": "MHD map check (parked, ignition on)",
+      "type": "bool",
+      "default": false
     }
   ],
   "config": {
     "target": "panel",
     "socketPath": "/dev/shm/cluster-render/render.sock",
     "tankLitres": 59
+  },
+  "requires": {
+    "cluster-render": "0.8.19"
   }
 }

@@ -39,7 +39,7 @@ const CLOTH_FS = k.COMMON + [
 
 function cloth(e, accent) {
     const pic = e.art.pictures.mperf_ground, wv = e.art.pictures.mperf_weave;
-    const ref = e.effect({ x: 0, y: 0, w: 1920, h: 644, z: 0, fs: CLOTH_FS, uniforms: { u_covers: pic.covers, u_gain: 1 / pic.gain, u_cell: [wv.w, wv.h, 0.8] } });
+    const ref = e.effect({ x: 0, y: 0, w: 1920, h: 644, z: 0, fs: CLOTH_FS, blend: k.GROUND_BLEND, uniforms: { u_covers: pic.covers, u_gain: 1 / pic.gain, u_cell: [wv.w, wv.h, 0.8] } });
     e.cr.bind(ref, 'u_tex', e.picture('mperf_ground'));
     e.cr.bind(ref, 'u_weave', e.picture('mperf_weave'));
     accent.link(ref, 'u_accent');
@@ -56,8 +56,9 @@ const LAMP_FS = k.COMMON + [
     'uniform vec3 u_seg;',         // lamps, how bright an unlit lamp is, the halo's strength
     'uniform float u_a;',
     'uniform float u_flash;',      // 0: none; 0.5 .. 1: red, dim to bright
+    'uniform vec4 u_uv;',          // the part of the picture this layer shows (kit.js parts())
     'void main(){',
-    '  vec4 m=texture2D(u_tex,v_uv);',
+    '  vec4 m=texture2D(u_tex,u_uv.xy+v_uv*u_uv.zw);',
     '  float t=m.r;',
     '  vec3 col=mix(mix(vec3(0.20,0.95,0.38),vec3(1.0,0.70,0.08),step(u_th.x,t)),vec3(1.0,0.14,0.10),step(u_th.y,t));',
     '  float on=clamp((u_val-t)*u_seg.x+0.5,0.0,1.0);',
@@ -73,10 +74,12 @@ const LAMP_FS = k.COMMON + [
 
 function lamps(e, val, show, flash) {
     const p = e.art.pictures.mperf_leds;
-    const ref = e.effect({ x: p.x, y: p.y, w: p.w, h: p.h, z: 4, fs: LAMP_FS, uniforms: { u_seg: [p.n, 0.10, 1.0], u_th: [0.34, 0.67] } });
-    e.cr.bind(ref, 'u_tex', e.picture('mperf_leds'));
-    val.link(ref, 'u_val'); show.link(ref, 'u_a'); flash.link(ref, 'u_flash');
-    return ref;
+    return k.parts(p).map((q) => {
+        const ref = e.effect({ x: q.x, y: q.y, w: q.w, h: q.h, z: 4, fs: LAMP_FS, uniforms: { u_seg: [p.n, 0.10, 1.0], u_th: [0.34, 0.67], u_uv: q.uv } });
+        e.cr.bind(ref, 'u_tex', e.picture('mperf_leds'));
+        val.link(ref, 'u_val'); show.link(ref, 'u_a'); flash.link(ref, 'u_flash');
+        return ref;
+    })[0];
 }
 
 function build(e) {

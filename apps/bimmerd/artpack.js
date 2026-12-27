@@ -25,6 +25,8 @@ function open(dir) {
     fs.readSync(fd, head, 0, 12, 0);
     if (head.toString('latin1', 0, 8) !== MAGIC) { fs.closeSync(fd); throw new Error(file + ': not a data pack'); }
     const ilen = head.readUInt32LE(8);
+    // a damaged pack must not ask for hundreds of megabytes
+    if (ilen <= 0 || ilen > fs.fstatSync(fd).size - 12) { fs.closeSync(fd); throw new Error(file + ': damaged data pack'); }
     const ibuf = Buffer.alloc(ilen);
     fs.readSync(fd, ibuf, 0, ilen, 12);
     const index = JSON.parse(zlib.inflateRawSync(ibuf).toString('utf8'));

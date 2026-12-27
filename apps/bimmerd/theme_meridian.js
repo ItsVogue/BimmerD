@@ -92,8 +92,9 @@ const DIAL_FS = COMMON + [
     'vec3 ramp(float t,vec2 th){return mix(mix(vec3(0.20,0.95,0.38),vec3(1.0,0.70,0.08),smoothstep(th.x-0.008,th.x+0.008,t)),vec3(1.0,0.14,0.10),smoothstep(th.y-0.008,th.y+0.008,t));}',
     'const float PI=3.14159265;',
     'const float SW=4.71238898;',  // the scale's sweep: 270 degrees, from 225 clockwise
-    'float blade(vec2 p,float th){',
-    '  float al=p.x*sin(th)-p.y*cos(th),pe=p.x*cos(th)+p.y*sin(th);',
+    // d: the pointer's direction as (sin, cos) of its angle, worked out once a pixel in main()
+    'float blade(vec2 p,vec2 d){',
+    '  float al=p.x*d.x-p.y*d.y,pe=p.x*d.y+p.y*d.x;',
     '  return max(abs(pe)-1.7,max(207.0-al,al-252.0));',
     '}',
     'void main(){',
@@ -132,7 +133,8 @@ const DIAL_FS = COMMON + [
     '  c+=auxOn*0.10*exp(-max(dt,0.0)/6.0)*auxLit*inAux*in0;',
     // the pointer's stem: a faint line from the well to the ticks, under the numerals
     '  float th=(u_val-0.5)*SW;',
-    '  float al=p.x*sin(th)-p.y*cos(th),pe=p.x*cos(th)+p.y*sin(th);',
+    '  vec2 d=vec2(sin(th),cos(th));',          // once: the stem, the blade, its shadow and the tip all turn by it
+    '  float al=p.x*d.x-p.y*d.y,pe=p.x*d.y+p.y*d.x;',
     '  c=mix(c,mix(hot,vec3(1.0),0.4),0.34*cov(max(abs(pe)-0.75,max(RW+3.0-al,al-207.0))));',
     // ticks and numerals, brighter where the pointer is
     '  float ink=texture2D(u_face,v_uv).r;',
@@ -140,11 +142,11 @@ const DIAL_FS = COMMON + [
     '  vec3 inkc=mix(vec3(0.56,0.60,0.66),vec3(1.0),exp(-by*by));',
     '  c=mix(c,inkc,ink);',
     // the pointer's blade over the ticks: its shadow on the face, its glow, then the blade
-    '  c*=1.0-0.44*cov(blade(p-vec2(2.5,4.0),th)-1.0)*in0;',
+    '  c*=1.0-0.44*cov(blade(p-vec2(2.5,4.0),d)-1.0)*in0;',
     '  float g=exp(-abs(pe)/5.5)*smoothstep(196.0,212.0,al)*(1.0-smoothstep(246.0,258.0,al));',
-    '  vec2 tip=p-Rt*vec2(sin(th),-cos(th));',
+    '  vec2 tip=p-Rt*vec2(d.x,-d.y);',
     '  c+=hot*(0.55*g+0.60*exp(-dot(tip,tip)/70.0))*in0;',
-    '  c=mix(c,vec3(1.0),cov(blade(p,th)));',
+    '  c=mix(c,vec3(1.0),cov(blade(p,d)));',
     '  gl_FragColor=vec4(dither(c),base.a);',
     '}',
 ].join('\n');
@@ -162,10 +164,10 @@ function build(e) {
 
     // nothing below y 644: BMW's own strip stays whole, and covering it makes some cars draw black boxes
     const pic = e.art.pictures.meridian_ground;
-    const ground = e.effect({ x: 0, y: 0, w: 1920, h: 624, z: 0, fs: GROUND_FS, uniforms: { u_covers: pic.covers } });
+    const ground = e.effect({ x: 0, y: 0, w: 1920, h: 624, z: 0, fs: GROUND_FS, blend: k.GROUND_BLEND, uniforms: { u_covers: pic.covers } });
     cr.bind(ground, 'u_tex', e.picture('meridian_ground'));
     accent.link(ground, 'u_accent');
-    const stage = e.effect({ x: 0, y: 624, w: 1920, h: 20, z: 0, fs: STAGE_FS, uniforms: { u_dials: [L.x, L.y, R.x, R.y], u_y0: 624 } });
+    const stage = e.effect({ x: 0, y: 624, w: 1920, h: 20, z: 0, fs: STAGE_FS, blend: k.GROUND_BLEND, uniforms: { u_dials: [L.x, L.y, R.x, R.y], u_y0: 624 } });
     accent.link(stage, 'u_accent');
     const dialBase = e.picture('dial_base');
 

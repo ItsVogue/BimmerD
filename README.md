@@ -11,7 +11,7 @@ parked first.
 ## What you need
 
 - A BMW with iDrive 7 (MGU head unit) that already has the MGU Store on it.
-- cluster-render 0.8.11 or newer, installed from the MGU Store.
+- cluster-render 0.8.19 or newer, installed from the MGU Store.
 
 This app does not unlock a head unit and does not change the car's software. It is an ordinary Store app.
 

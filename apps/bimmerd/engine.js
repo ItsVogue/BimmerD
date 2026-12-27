@@ -55,6 +55,8 @@ Channel.prototype.to = function (v, ms) {
     this.from = cur; this.goal = v; this.t0 = Date.now(); this.dur = Math.max(1, ms | 0);
     const r = (x) => Math.round(x * 1e5) / 1e5;
     const keys = '0:' + cur.map(r).join(',') + ' ' + this.dur + ':' + v.map(r).join(',');
+    // a two-wide uniform cannot be animated (the service takes 1, 3 or 4 values): it is set
+    if (!this.ref && this.width === 2) { this.dur = 0; this.links.forEach((l) => cr.uniform(l.layer, l.name, v)); return; }
     if (this.ref) this.anim = cr.animate(this.ref, { property: 'value', keys: keys, anim: this.anim });
     else this.links.forEach((l) => { l.anim = cr.animate(l.layer, { property: 'uniform', name: l.name, keys: keys, anim: l.anim }); });
 };
@@ -165,6 +167,7 @@ Engine.prototype.effect = function (opts) {
     this.cr.uniform(ref, 'u_size', [opts.w, opts.h]);
     Object.keys(opts.uniforms || {}).forEach((k) => this.cr.uniform(ref, k, [].concat(opts.uniforms[k])));
     this.made.layers.push(ref);
+    if (this.hidden) this.cr.set(ref, { visible: 0 });
     return ref;
 };
 
@@ -175,6 +178,7 @@ Engine.prototype.label = function (opts) {
         max: opts.max || 16, align: opts.align || 'center', spacing: opts.spacing || 0, color: opts.color || [1, 1, 1, 1], text: opts.text || '' });
     let last = opts.text || '';
     this.made.layers.push(ref);
+    if (this.hidden) cr.set(ref, { visible: 0 });
     return {
         ref: ref,
         set: function (s) { s = String(s); if (s !== last) { last = s; cr.setText(ref, s); } },
@@ -206,12 +210,30 @@ Engine.prototype.dropGroup = function (g) {
     this.channels.forEach((c) => { c.links = c.links.filter((l) => !gone[l.layer]); });
 };
 
+/** Ends every move that is over: the value is set and the animation stopped. A finished animation holds its last key
+ *  and plays again whenever the display service publishes the scene again, so a steady needle would jump. */
+Engine.prototype.settle = function () {
+    const cr = this.cr, now = Date.now();
+    this.channels.forEach((c) => {
+        if (!c.dur || now - c.t0 < c.dur + 120) return;
+        c.dur = 0;
+        if (c.ref) { if (c.anim) { cr.setValue(c.ref, c.goal); cr.stop(c.ref, c.anim); c.anim = 0; } }
+        else c.links.forEach((l) => { if (l.anim) { cr.uniform(l.layer, l.name, c.goal); cr.stop(l.layer, l.anim); l.anim = 0; } });
+    });
+};
+
+/** Hides (or shows again) every layer of the theme, and those made while hidden: BMW's own content has the cluster. */
+Engine.prototype.hide = function (on) {
+    this.hidden = !!on;
+    this.made.layers.forEach((ref) => this.cr.set(ref, { visible: on ? 0 : 1 }));
+};
+
 /** Takes down everything a theme made, so the next can be built on the same connection. */
 Engine.prototype.clear = function () {
     const m = this.made, cr = this.cr;
     m.layers.concat(m.values, m.fonts, m.assets).forEach((ref) => cr.drop(ref));
     this.made = { layers: [], values: [], fonts: [], assets: [] };
-    this.fonts = {}; this.cache = {}; this.bytes = 0; this.channels = []; this.gen++;
+    this.fonts = {}; this.cache = {}; this.bytes = 0; this.channels = []; this.gen++; this.hidden = false;
 };
 
 /** What the theme built costs, against cluster-render's limits for one client (PROTOCOL.md "Limits"). */

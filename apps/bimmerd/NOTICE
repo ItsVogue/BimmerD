@@ -1,7 +1,9 @@
 Bimmer'D - third-party notices
 ==================================
 
-- MGU App Kit by cauliflowermossgrape (kit/, MIT, kit/LICENSE), in the copy JittersCluster and bimmer-lab ship.
+- MGU App Kit by cauliflowermossgrape (kit/, MIT, kit/LICENSE), from github.com/cauliflowermossgrape/idrive7-apps.
+  One addition, in kit/runtime/renderd.js: pixel pictures on the Store's renderer, from JittersCluster's copy of the
+  kit (MIT).
 - cluster_render_client.js by Robert Nisipeanu (robertnisipeanu/idrive-apps, native/cluster-render/js), MPL-2.0,
   unchanged. The service it talks to, cluster-render, is installed on its own from the MGU Store.
 - Which vehicle signals to read and how they are scaled: facts from the MGU App Kit (kit/runtime/car.js) and

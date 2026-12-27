@@ -21,10 +21,62 @@ const App = require('./runner.js');     // (the build names main.js app.js)
 const artpack = require('./artpack.js');
 const Page = require('./page.js');
 
+const fs = require('fs');
+const { MhdProbe, fromDiag } = require('./mhd.js');
+
+/**
+ * The MHD check: the Settings row "MHD map check" switched on asks the engine computer, once, which software it runs
+ * and (on the two known softwares only) which MHD map is active: two reads, nothing written, car standing still with
+ * the ignition on (mhd.js has every guard). Nothing diagnostic is even set up until the row is first switched on.
+ * The answer is the page's status line for two minutes and is kept in mhd-check.json beside the app's settings.
+ */
+function mhdCheck(ctx, car, app, log) {
+    let probe = null, starting = null;
+    const say = (text) => { app.note = { text: 'MHD check: ' + text, until: Date.now() + 120000 }; log.info('MHD check: ' + text); };
+    const make = () => {
+        if (probe) return Promise.resolve(probe);
+        if (starting) return starting;
+        const Diag = require('./kit/diag').Diag;
+        const diag = new Diag(ctx.signals, log);
+        starting = Promise.resolve(diag.init()).then(() => {
+            if (diag.error) throw new Error(diag.error);
+            probe = new MhdProbe({
+                send: fromDiag(diag), log: log,
+                vehicle: () => (typeof car.condition === 'number' ? car.condition : null),
+                speedKmh: () => (car.have.speedKmh ? car.v.speedKmh : null),
+                rpm: () => (car.have.rpm ? car.v.rpm : null),
+            });
+            return probe;
+        });
+        starting.catch(() => { starting = null; });
+        return starting;
+    };
+    const run = () => {
+        say('asking the engine computer...');
+        make().then((p) => p.run()).then((r) => {
+            say(r.message);
+            try { if (ctx.dataDir) fs.writeFileSync(path.join(ctx.dataDir, 'mhd-check.json'), JSON.stringify({ at: new Date().toISOString(), result: r }, null, 1)); }
+            catch (e) { log.warn('MHD check: not saved: ' + (e && e.message || e)); }
+        }).catch((e) => say('could not run (' + (e && e.message || e) + '). Nothing was read.'));
+    };
+    ctx.settings.onChange(() => {
+        try {
+            if (ctx.settings.get('mhdCheck') !== true) return;
+            ctx.settings.set('mhdCheck', false, 'app');        // a button, not a state: it never stays on, and never runs at start
+            run();
+        } catch (e) { log.warn('MHD check: ' + (e && e.message || e)); }
+    });
+    // left on by an app that stopped mid-press: off, without running
+    try { if (ctx.settings.get('mhdCheck') === true) ctx.settings.set('mhdCheck', false, 'app'); } catch (e) { /* stays */ }
+}
+
 const DEFAULT_SOCKET = '/dev/shm/cluster-render/render.sock';
+
+let running = null;         // the one App of this process (the kit can call background() and start() in either order, and again)
 
 /** Start drawing: once, from background() when the car starts the app or from start() when it is opened first. */
 function boot(ctx) {
+    if (running) return running;
     try {
         const cfg = (ctx.spec && ctx.spec.config) || {};
         const log = ctx.log;
@@ -39,13 +91,20 @@ function boot(ctx) {
         const w = car.watches();
         Object.keys(w).forEach((iface) => {
             try {
-                Promise.resolve(ctx.signals.watch(iface, '1', w[iface], log))
+                // (the cluster's own values, fuel, range and units among them, are not always sent on change: read once a minute too; fuel and range move slowly)
+                Promise.resolve(ctx.signals.watch(iface, '1', w[iface], log, /KombiIF$/.test(iface) ? { pollMs: 60000 } : undefined))
                     .then((s) => log.info('signal ' + iface.split('.').pop() + (s && s.error ? ': ' + s.error : ' subscribed')))
                     .catch((e) => log.warn('signal ' + iface + ': ' + (e && e.message || e)));
             } catch (e) { log.warn('signal ' + iface + ': ' + (e && e.message || e)); }
         });
         app.start();
+        // Stop all (the kit's red row in every app's Settings): nothing on the cluster while it is on
+        try { if (ctx.onPanic) ctx.onPanic((on) => { app.paused = !!on; }); } catch (e) { log.warn('stop all: ' + (e && e.message || e)); }
+        // the head unit closing the app: the theme comes down while the connection can still carry it
+        try { if (ctx.app && ctx.app.on) ctx.app.on('shutdown', () => { try { app.stop(); } catch (e) { /* closing anyway */ } }); } catch (e) { /* no such event here */ }
         process.on('exit', () => { try { app.stop(); } catch (e) { /* exiting anyway */ } });
+        try { mhdCheck(ctx, car, app, log); } catch (e) { log.warn('MHD check not available: ' + (e && e.message || e)); }
+        running = app;
         return app;
     } catch (e) {
         // nothing drawn, but stay up
@@ -60,7 +119,18 @@ mgu.run({
         return boot(bg);
     },
     start(ctx) {
-        const app = ctx.background || boot(ctx);
+        let app = running || ctx.background || null;
+        // "Start with the car" off, and the car (not the driver) started the app: nothing is drawn until the page is opened
+        let lazy = false;
+        try {
+            lazy = !app && String(ctx.app && ctx.app.startReason) === 'AUTOSTART' && ctx.settings.get('autoStart') === false
+                && !!ctx.ui.onVisible && !ctx.ui.isVisible('MAIN');
+        } catch (e) { lazy = false; }
+        if (lazy) {
+            ctx.log.info('Start with the car is off: waiting for the page to be opened');
+            ctx.ui.onVisible((name, on) => { if (name === 'MAIN' && on && !app) { app = boot(ctx); ctx.bimmerd = app; } });
+        } else if (!app) app = boot(ctx);
+        ctx.bimmerd = app;      // for the bench (tools/carbench.js)
         // the page: the theme picker (page.js); the rest of the settings are the kit's sheet, on the bar's button
         try {
             const maps = {};

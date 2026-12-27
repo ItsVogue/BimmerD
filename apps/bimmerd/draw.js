@@ -223,6 +223,13 @@ const CARD_FS = COMMON + [
     '}',
 ].join('\n');
 
+/* How a theme's ground is drawn: 'none', written over what is below. Its shader gives alpha 1 at every pixel, so
+ * blending it "over" (the default, colour src*a + dst*(1-a), alpha a + dst*(1-a)) writes exactly the source too, but
+ * makes the display read back every pixel of the panel first, for nothing. Only for a layer that is opaque everywhere:
+ * a pixel of alpha under 1 would be written as it is and no longer let BMW's own picture through
+ * (PROTOCOL.md "Render state": `none`, written over; the service turns blending off for the layer). */
+const GROUND_BLEND = 'none';
+
 const MODES = {
     comfort: { name: 'COMFORT', accent: [0.46, 0.72, 1.00] },
     sport: { name: 'SPORT', accent: [1.00, 0.36, 0.14] },
@@ -237,10 +244,11 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x));
  *  printed as a number, never fills a bar and never trips a warning: print(), lacks() and derive() below see to it. */
 function has(s, k) { return !s.have || s.have[k] === true; }
 
-/** The baked ground over the whole theme area (1920x644), tinted by the accent channel. */
+/** The baked ground over the whole theme area (1920x644), tinted by the accent channel.
+ *  Written over what is below, not blended with it (GROUND_BLEND): it is the lowest layer and its alpha is 1 at every pixel. */
 function ground(e, accent, name) {
     const pic = e.art.pictures[name];
-    const ref = e.effect({ x: 0, y: 0, w: 1920, h: 644, z: 0, fs: PICT_FS, uniforms: { u_covers: pic.covers, u_gain: 1 / pic.gain } });
+    const ref = e.effect({ x: 0, y: 0, w: 1920, h: 644, z: 0, fs: PICT_FS, blend: GROUND_BLEND, uniforms: { u_covers: pic.covers, u_gain: 1 / pic.gain } });
     e.cr.bind(ref, 'u_tex', e.picture(name));
     accent.link(ref, 'u_accent');
     return ref;
@@ -397,8 +405,9 @@ const MAP_FS = COMMON + [
     'uniform vec2 u_th;',          // where u_c1 and u_c2 start
     'uniform vec2 u_seg;',         // segments, how bright an unlit segment is
     'uniform float u_a;',
+    'uniform vec4 u_uv;',          // the part of the picture this layer shows (parts())
     'void main(){',
-    '  vec4 m=texture2D(u_tex,v_uv);',
+    '  vec4 m=texture2D(u_tex,u_uv.xy+v_uv*u_uv.zw);',
     '  float t=m.r;',
     '  vec3 col=mix(mix(u_c0,u_c1,step(u_th.x,t)),u_c2,step(u_th.y,t));',
     '  float on=clamp((u_val-t)*u_seg.x+0.5,0.0,1.0);',
@@ -420,8 +429,9 @@ function tilesFS(pal, glass) {
     return COMMON + [
         'uniform sampler2D u_tex;',
         'uniform float u_a;',
+        'uniform vec4 u_uv;',          // the part of the picture this layer shows (parts())
         'void main(){',
-        '  float k=floor(texture2D(u_tex,v_uv).r*255.0+0.5)-1.0;',
+        '  float k=floor(texture2D(u_tex,u_uv.xy+v_uv*u_uv.zw).r*255.0+0.5)-1.0;',
         glass ? '  float sh=step(224.5,k),s=(k-225.0)/29.0;k=mix(k,119.0,sh);' : '',
         '  float q=floor(k/15.0),c=(k-q*15.0+1.0)/15.0;',
         '  float on=step(7.5,q);q-=8.0*on;',
@@ -459,8 +469,9 @@ const REV_FS = COMMON + [
     'uniform float u_a;',
     'uniform float u_peak;',
     'uniform float u_flash;',      // 0: none; 0.5 .. 1: red, dim to bright
+    'uniform vec4 u_uv;',          // the part of the picture this layer shows (parts())
     'void main(){',
-    '  vec4 m=texture2D(u_tex,v_uv);',
+    '  vec4 m=texture2D(u_tex,u_uv.xy+v_uv*u_uv.zw);',
     '  float t=m.r;',
     '  vec3 col=mix(mix(vec3(0.20,0.95,0.38),vec3(1.0,0.70,0.08),step(u_th.x,t)),vec3(1.0,0.14,0.10),step(u_th.y,t));',
     '  float on=clamp((u_val-t)*u_seg.x+0.5,0.0,1.0);',
@@ -515,6 +526,12 @@ const SCOPE_FS = COMMON + [
     '  gl_FragColor=vec4(dither(acc.rgb/max(acc.a,0.0001)),acc.a*edge*u_a.x);',
     '}',
 ].join('\n');
+
+/** The layers a baked picture is drawn as: [{ x, y, w, h (on the panel), uv (the part of the picture: u0, v0, du, dv) }].
+ *  A layer shades every pixel of its rectangle, so art that stands left and right of an empty middle, or bends round
+ *  one, is baked as several boxes packed into one picture (tools/tiles.py cover(), pack()), each drawn by its own
+ *  layer, a texel a pixel. A picture baked whole is one layer over all of it. */
+function parts(p) { return p.parts || [{ x: p.x, y: p.y, w: p.w, h: p.h, uv: p.uv || [0, 0, 1, 1] }]; }
 
 /** 0 comfort and eco, 1 sport, 2 sport plus: how much a theme shows. */
 function levelOf(mode) { return mode === 'sportplus' ? 2 : mode === 'sport' ? 1 : 0; }
@@ -599,7 +616,7 @@ const WARN = {
  *  ('12': sport and sport plus), fading by the channel `show`; it may return an update(s, r, d). */
 function levels(e) {
     const parts = [], gen = e.gen;
-    let cur = -1;
+    let cur = -1, at = 0;
     function enter(p, first) {
         p.g = e.group(() => { p.show = e.channel(0); p.update = p.build(p.show) || null; });
         p.free = p.show.free || null;          // what the part holds besides layers (its own picture)
@@ -616,7 +633,9 @@ function levels(e) {
         set: function (n) {
             if (n === cur) return;
             const first = cur < 0;
-            cur = n;
+            // a level stays for a moment: a mode that bounces must not pile the leaving level's layers on the next one's
+            if (!first && Date.now() - at < 450) return;
+            cur = n; at = Date.now();
             parts.forEach((p) => { const on = p.mask.indexOf(String(n)) >= 0; if (on && !p.g) enter(p, first); else if (!on && p.g) leave(p); });
         },
         update: function (s, r, d) { parts.forEach((p) => { if (p.update) p.update(s, r, d); }); },
@@ -646,9 +665,11 @@ function tiles(e, id, lv, pal, o) {
                 show.free = function () { if (--users[mask] === 0) e.release(masks[mask]); };
             }
             if (light && light.rows[mask]) glow(e, id + '_glow', { row: mask, show: show, z: z - 1 });
-            const ref = e.effect({ x: p.x, y: p.y, w: p.w, h: p.h, z: mask.length > 2 ? z : z + 1, fs: fsrc });   // a level's own art lies over the art all levels share
-            e.cr.bind(ref, 'u_tex', e.picture(masks[mask]));
-            show.link(ref, 'u_a');
+            parts(p).forEach((q) => {
+                const ref = e.effect({ x: q.x, y: q.y, w: q.w, h: q.h, z: mask.length > 2 ? z : z + 1, fs: fsrc, uniforms: { u_uv: q.uv } });   // a level's own art lies over the art all levels share
+                e.cr.bind(ref, 'u_tex', e.picture(masks[mask]));
+                show.link(ref, 'u_a');
+            });
             const labs = t.labels.filter((L) => L.m === mask).map((L) => ({ what: L.what, col: pal[L.color], warn: null,
                 lab: at(e, L.font, L.x, L.y, L.w, { align: L.align, color: pal[L.color].concat(1), max: L.max || 10, spacing: L.sp || 0, z: z + 10, dash: bare(L.what) }) }));
             const bars = t.bars.filter((B) => B.m === mask).map((B) => {
@@ -674,17 +695,20 @@ function tiles(e, id, lv, pal, o) {
     });
 }
 
-/** A baked band where its picture says: o val, c0 (a colour or the accent channel), c1, c2, th [c1 from, c2 from], off, show, z. */
+/** A baked band where its picture says: o val, c0 (a colour or the accent channel), c1, c2, th [c1 from, c2 from], off, show, z.
+ *  Returns its layer (the first, where the picture is drawn as several: parts()). */
 function band(e, name, o) {
     const p = e.art.pictures[name], th = o.th || [2, 2];
-    const ref = e.effect({ x: p.x, y: p.y, w: p.w, h: p.h, z: o.z || 2, fs: MAP_FS,
-        uniforms: { u_seg: [p.n, o.off === undefined ? 0.15 : o.off], u_c1: o.c1 || AMBER, u_c2: o.c2 || RED, u_a: 1 } });
-    if (th.link) th.link(ref, 'u_th'); else e.cr.uniform(ref, 'u_th', th);
-    e.cr.bind(ref, 'u_tex', e.picture(name));
-    o.val.link(ref, 'u_val');
-    if (o.c0.link) o.c0.link(ref, 'u_c0'); else e.cr.uniform(ref, 'u_c0', o.c0);
-    if (o.show) o.show.link(ref, 'u_a');
-    return ref;
+    return parts(p).map((q) => {
+        const ref = e.effect({ x: q.x, y: q.y, w: q.w, h: q.h, z: o.z || 2, fs: MAP_FS,
+            uniforms: { u_seg: [p.n, o.off === undefined ? 0.15 : o.off], u_c1: o.c1 || AMBER, u_c2: o.c2 || RED, u_a: 1, u_uv: q.uv } });
+        if (th.link) th.link(ref, 'u_th'); else e.cr.uniform(ref, 'u_th', th);
+        e.cr.bind(ref, 'u_tex', e.picture(name));
+        o.val.link(ref, 'u_val');
+        if (o.c0.link) o.c0.link(ref, 'u_c0'); else e.cr.uniform(ref, 'u_c0', o.c0);
+        if (o.show) o.show.link(ref, 'u_a');
+        return ref;
+    })[0];
 }
 /* Where a rev gauge turns amber and red, and so where the shift lights fill, in each drive mode (rpm). */
 // B58 (M340i): torque 1800-5000, peak power 5800 and held to about 6500, limiter 7000. Amber is 'in the power', red is 'shift now'.
@@ -702,15 +726,17 @@ function revPoints(e) {
 function revBand(e, name, val, rp, o) {
     o = o || {};
     const p = e.art.pictures[name], th = o.th || rp.th;
-    const ref = e.effect({ x: p.x, y: p.y, w: p.w, h: p.h, z: o.z || 2, fs: REV_FS,
-        uniforms: { u_seg: [p.n, o.off === undefined ? 0.15 : o.off, o.glow === undefined ? 1 : o.glow], u_a: 1 } });
-    if (th.link) th.link(ref, 'u_th'); else e.cr.uniform(ref, 'u_th', th);
-    e.cr.bind(ref, 'u_tex', e.picture(name));
-    val.link(ref, 'u_val');
-    if (o.peak) o.peak.link(ref, 'u_peak'); else e.cr.uniform(ref, 'u_peak', [-1]);
-    if (o.flash) o.flash.link(ref, 'u_flash'); else e.cr.uniform(ref, 'u_flash', [0]);
-    if (o.show) o.show.link(ref, 'u_a');
-    return ref;
+    return parts(p).map((q) => {
+        const ref = e.effect({ x: q.x, y: q.y, w: q.w, h: q.h, z: o.z || 2, fs: REV_FS,
+            uniforms: { u_seg: [p.n, o.off === undefined ? 0.15 : o.off, o.glow === undefined ? 1 : o.glow], u_a: 1, u_uv: q.uv } });
+        if (th.link) th.link(ref, 'u_th'); else e.cr.uniform(ref, 'u_th', th);
+        e.cr.bind(ref, 'u_tex', e.picture(name));
+        val.link(ref, 'u_val');
+        if (o.peak) o.peak.link(ref, 'u_peak'); else e.cr.uniform(ref, 'u_peak', [-1]);
+        if (o.flash) o.flash.link(ref, 'u_flash'); else e.cr.uniform(ref, 'u_flash', [0]);
+        if (o.show) o.show.link(ref, 'u_a');
+        return ref;
+    })[0];
 }
 /** Shift lights from a baked band: green, amber, red. flash: the channel that beats them at the red point. */
 function lamps(e, name, val, show, flash) { return revBand(e, name, val, null, { th: [0.34, 0.67], off: 0.10, show: show, flash: flash }); }
@@ -720,11 +746,13 @@ function lamps(e, name, val, show, flash) { return revBand(e, name, val, null, {
 function glow(e, name, o) {
     o = o || {};
     const r = e.art.pictures[name].rows[o.row || 'all'];
-    const ref = e.effect({ x: r.x, y: r.y, w: r.w, h: r.h, z: o.z || 1, fs: GLOW_FS, blend: 'add', uniforms: { u_uv: r.uv, u_a: o.a === undefined ? 1 : o.a } });
-    e.cr.bind(ref, 'u_tex', e.picture(name));
-    if (o.col && o.col.link) o.col.link(ref, 'u_col'); else e.cr.uniform(ref, 'u_col', o.col || [1, 1, 1]);
-    if (o.show) o.show.link(ref, 'u_a');
-    return ref;
+    return parts(r).map((q) => {
+        const ref = e.effect({ x: q.x, y: q.y, w: q.w, h: q.h, z: o.z || 1, fs: GLOW_FS, blend: 'add', uniforms: { u_uv: q.uv, u_a: o.a === undefined ? 1 : o.a } });
+        e.cr.bind(ref, 'u_tex', e.picture(name));
+        if (o.col && o.col.link) o.col.link(ref, 'u_col'); else e.cr.uniform(ref, 'u_col', o.col || [1, 1, 1]);
+        if (o.show) o.show.link(ref, 'u_a');
+        return ref;
+    })[0];
 }
 /** A baked material or pattern (bake.py mat()) where it was baked, in one colour (or following a channel). */
 function decor(e, name, col, alpha, z) {
@@ -836,12 +864,35 @@ const WINDOW_FS = COMMON + [
 ].join('\n');
 
 /** Frames a window onto BMW's picture at r {x, y, w, h}; col an [r, g, b] or a channel. Returns the channel that
- *  shows it: .to(1, ms) when the window opens, .to(0, ms) when it closes. */
-function windowFrame(e, r, col, z) {
-    const P = 18, show = e.channel(0);
+ *  shows it: .to(1, ms) when the window opens, .to(0, ms) when it closes.
+ *  rest (for a frame that is made once and kept, as Horizon's): while the window is closed the layer is taken out of
+ *  what the display draws (PROTOCOL.md layer field `visible`). Closed it draws nothing, alpha 0 everywhere, yet the
+ *  display shaded every pixel of its box, a fifth of the panel, in every frame. */
+function windowFrame(e, r, col, z, rest) {
+    const P = 18, show = e.channel(0), gen = e.gen;
     const ref = e.effect({ x: r.x - P, y: r.y - P, w: r.w + 2 * P, h: r.h + 2 * P, z: z === undefined ? 20 : z, fs: WINDOW_FS, uniforms: { u_r: [P, P, r.w, r.h] } });
     if (col && col.link) col.link(ref, 'u_col'); else e.cr.uniform(ref, 'u_col', col || WHITE);
     show.link(ref, 'u_show');
+    if (!rest) return show;
+    let open = false, timer = null;
+    const hideIt = () => { timer = null; if (e.gen === gen && !open) e.cr.set(ref, { visible: 0 }); };
+    e.cr.set(ref, { visible: 0 });
+    // BMW's own content hides every layer and shows them all again (engine.hide): this one stays out while closed
+    if (!e.rests) {
+        const hide = e.hide;
+        e.rests = [];
+        e.hide = function (on) { hide.call(e, on); if (!on) e.rests = e.rests.filter((f) => f()); };
+    }
+    e.rests.push(() => { if (e.gen !== gen) return false; if (!open && !timer) e.cr.set(ref, { visible: 0 }); return true; });
+    const to = show.to;
+    show.to = function (v, ms) {
+        const on = [].concat(v)[0] > 0;
+        if (timer) { clearTimeout(timer); timer = null; }
+        if (on && !open && !e.hidden) e.cr.set(ref, { visible: 1 });
+        if (!on && open) timer = setTimeout(hideIt, Math.max(1, ms | 0) + 80);       // once it has faded out
+        open = on;
+        return to.call(show, v, ms);
+    };
     return show;
 }
 
@@ -933,5 +984,5 @@ module.exports = { COMMON: COMMON, MODES: MODES, WHITE: WHITE, DIM: DIM, FAINT: 
     RACE: RACE, RACE_MODES: RACE_MODES, HOT: HOT, AMBER: AMBER, RED: RED, GREEN: GREEN, levelOf: levelOf, derive: derive, levels: levels, tiles: tiles, band: band, revPoints: revPoints, revBand: revBand, lamps: lamps, scope: scope,
     revs: revs, sweep: sweep, glow: glow, decor: decor, pulse: pulse, blink: blink,
     ground: ground, plate: plate, tint: tint, ink: ink, arc: arc, needle: needle, bar: bar, dots: dots, card: card, at: at, reads: reads, modes: modes,
-    has: has, lacks: lacks, print: print, windowFrame: windowFrame,
+    has: has, lacks: lacks, print: print, windowFrame: windowFrame, parts: parts, GROUND_BLEND: GROUND_BLEND,
     meridianChips: meridianChips, meridianLayouts: meridianLayouts };

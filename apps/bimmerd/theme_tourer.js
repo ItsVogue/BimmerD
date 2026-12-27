@@ -19,8 +19,12 @@ function build(e) {
     const rp = k.revPoints(e);
     k.ground(e, accent, 'tourer_ground');
     const ring = { R: 198, hw: 9, a0: -140, sweep: 280, accent: accent, look: [0.9, 9, 0.8, 0.6] };
-    k.arc(e, Object.assign({ cx: L.x, cy: L.y, val: speed }, ring));
-    k.arc(e, Object.assign({ cx: R.x, cy: R.y, val: revs, th: rp.th }, ring));
+    // a ring's layer: the square about it (kit.js arc(): 234 px each way), less the 38 rows at the bottom, in the gap
+    // between the scale's two ends, where it never draws: the track, its glow and the head's glow at either end of
+    // the scale come to under a thousandth of alpha below 196 px under the centre, which changes no 8-bit pixel
+    const box = (c) => [c.x - 234, c.y - 234, 468, 430];
+    k.arc(e, Object.assign({ cx: L.x, cy: L.y, val: speed, box: box(L) }, ring));
+    k.arc(e, Object.assign({ cx: R.x, cy: R.y, val: revs, th: rp.th, box: box(R) }, ring));
     const scale = k.ink(e, 'tourer_mph', { cx: L.x, cy: L.y, a0: -140, sweep: 280, val: speed });
     k.ink(e, 'tourer_tach', { cx: R.x, cy: R.y, a0: -140, sweep: 280, val: revs, red: 7000 / 8000, redR: 165 });
     const num = k.at(e, 'out_l', L.x, L.y - 6, 230, { color: k.WHITE, text: '0', max: 3 });

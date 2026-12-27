@@ -36,7 +36,7 @@ const BESIDE = [
         const accent = e.channel(k.MODES.comfort.accent), revs = e.channel(0), speed = e.channel(0);
     const rp = k.revPoints(e);
         k.ground(e, accent, 'horizon_ground');
-        const frame = k.windowFrame(e, MAP, accent);
+        const frame = k.windowFrame(e, MAP, accent, undefined, true);      // out of the display's list while the map is not up
         // the usual layout and the one beside the map: what must never be missing, then the tiles
         const lv = k.levels(e), lvT = k.levels(e), mv = k.levels(e), mvT = k.levels(e);
         const layout = k.meridianLayouts([lv, lvT], [mv, mvT]);
