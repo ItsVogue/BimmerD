@@ -117,21 +117,29 @@ Pictures from the PC simulator, each in Sport Plus. BMW's own strip along the bo
   is locked for ten minutes. A theme that was up twice running when the app stopped is locked until another
   is chosen.
 - The Store's Stop all takes the theme off the cluster.
+- Nothing is drawn while the car is off or switching on or off.
+- Off removes everything the app drew.
 
 ## If something goes wrong
 
 The app keeps a short record of what it saw on the cluster: themes up and down, cluster restarts, refusals and
 locks, with speed, revs and drive mode at that moment. No VIN and no position.
 
-- **Settings > Send report** shows one QR code. Scan it with a phone camera: it opens the
-  [report form](../../issues/new?template=report.yml) here with the report already filled in. Add what you
-  saw and press Submit (a free GitHub account is needed). Nothing is sent from the car.
-- **Settings > Full report** shows every line as plain-text QR codes, for more detail: scan them or attach
-  photos of the pages to your report.
+**Settings > Send report** shows it as one short code, for example `BD013 C2-CIR-P2`. Type that line into a
+message, a post or the [report form](../../issues/new?template=report.yml): it is enough to tell what happened.
+The same page has one square code for a phone camera, which opens the report form with the code and the detail
+already filled in (a free GitHub account is needed). Nothing is sent from the car; no cable or SSH needed.
 
-No cable or SSH needed.
-- Nothing is drawn while the car is off or switching on or off.
-- Off removes everything the app drew.
+Reading a code: `BD013` is the app version (0.1.3) and `OK` means no trouble. Each part after it is one kind of
+trouble on one theme, `C2-CIR-P2`:
+
+| Part | Meaning |
+|---|---|
+| `C` | What happened: `C` cluster restarted with the theme up, `L` theme locked after restarts, `R` cluster refused part of the theme, `B` theme could not be built, `D` theme failed while drawing, `Q` display service shut the app out, `E` other error |
+| `2` | How many times (9 means nine or more) |
+| `CIR` | The theme's first three letters (Circuit) |
+| `P` | Drive mode the last time: `C` Comfort, `S` Sport, `P` Sport Plus, `E` Eco Pro |
+| `2` | Speed the last time: `0` standing, `1` under 50 km/h, `2` 50 to 100, `3` 100 to 150, `4` over 150 |
 
 ## Not yet confirmed on a car
 

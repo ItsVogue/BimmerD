@@ -39,27 +39,22 @@ function snapshot(car) {
 }
 
 /**
- * Settings > Send report and Full report: the black box as a link to the report form (report.js) and as QR codes a phone camera reads as they are (the kit's QR log sheet with plain
- * text), so a drive that went wrong can be sent as photos with no cable and no SSH. Only where the kit draws the
- * settings; the record itself is kept either way (<dataDir>/blackbox.log).
+ * Settings > Send report: the black box as a trouble code short enough to type (the row shows it; blackbox.js
+ * codeLine()) and, on the row's sheet, as one QR code linking to the report form with the code and the short report
+ * filled in (report.js). No cable and no SSH. Only where the kit draws the settings; the record itself is kept
+ * either way (<dataDir>/blackbox.log).
  */
 function reportRow(ctx, box, app) {
     if (typeof ctx.settingsRow !== 'function') return;
-    const { qrLogSheet } = require('./kit/qrlog');
     const send = require('./report.js');
     const cfg = (ctx.spec && ctx.spec.config) || {}, base = cfg.reportUrl || REPORT_URL, ver = ctx.spec.version;
-    // Send report: one code, a link to the report form on GitHub with the short report filled in (report.js)
     ctx.settingsRow({
         label: 'Send report',
-        value: () => box.headline(),
-        open: () => send.sendSheet({ url: () => send.link(base, ver, box.brief(app.status(), (text) => Buffer.byteLength(send.enc(text)) <= send.room(base, ver))) }),
-    });
-    ctx.settingsRow({
-        label: 'Full report',
-        value: 'Every line, as codes to photograph',
-        open: () => qrLogSheet({
-            text: () => box.report(app.status()), plain: true, app: 'Bimmer\'D', version: ctx.spec.version, title: 'Full report',
-            help: ['What the app saw on the cluster:', 'themes, restarts, refusals, locks.', 'Scan or photograph every page.'],
+        value: () => box.codeLine(3),
+        open: () => send.sendSheet({
+            code: () => box.codeLine(4),
+            codes: () => box.codes(),
+            url: () => { const code = box.codeLine(4); return send.link(base, ver, box.brief(app.status(), (text) => Buffer.byteLength(send.enc(text)) <= send.room(base, ver, code)), code); },
         }),
     });
 }

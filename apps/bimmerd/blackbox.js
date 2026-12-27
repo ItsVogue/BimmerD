@@ -1,7 +1,7 @@
 'use strict';
 /**
- * blackbox.js - the app's own short record of what happened on the cluster, kept across starts, and the report made
- * from it (Settings > Report: main.js shows it as QR codes a phone camera reads as they are).
+ * blackbox.js - the app's own short record of what happened on the cluster, kept across starts, the trouble codes
+ * made from it (a line short enough to type: codeLine(), explain()) and the report (Settings > Send report).
  *
  * It records what the app already says in its log about the cluster (runner.js: a theme up or down, the cluster going
  * away, a lock, a refusal, the panel's state), one line each, with the car's state at that moment added to the lines
@@ -12,6 +12,7 @@
  *   const log2 = box.tee(log);      // a log that also records; give it to the App
  *   box.add('I', 'text');           // a line of one's own
  *   box.counts()   -> { up, lost, locked, refused, errors }       (since the file began)
+ *   box.codeLine() -> 'BD013 OK' | 'BD013 C2-CIR-P2 L1-CIR-P2'      (codes(): each with its meaning in words)
  *   box.headline() -> 'No trouble recorded' | '1 cluster restart, 2 refusals'
  *   box.report(status) -> the text for the codes: totals, the themes with trouble, the trouble, the last lines
  *
@@ -25,10 +26,59 @@ const path = require('path');
 const MAX_BYTES = 96 * 1024, KEEP_BYTES = 48 * 1024, LINE_MAX = 220, BURST = 30, BURST_MS = 60000;
 const KINDS = [
     ['lost', /^the cluster went away with theme (\w+) up/],
-    ['locked', /^theme (\w+) locked/],
+    ['locked', /^theme (\w+) locked|^theme (\w+) was up when the app last stopped, twice/],
     ['refused', /refused an? \w+ of theme (\w+)|layer \S+ of theme (\w+) in error/],
+    ['build', /^theme (\w+) failed to build|^theme (\w+): this cluster-render has no text layers/],
+    ['draw', /^theme (\w+) draw/],
+    ['shut', /^display service: quarantined()/],
     ['up', /^theme (\w+) up/],
 ];
+/**
+ * Trouble codes: the record made short enough to type or say. One code for each kind of trouble on each theme:
+ *   <letter><how often, 9 = nine or more>-<the theme's first three letters>-<drive mode><speed> at the last time
+ *   C2-CIR-P2 = the cluster restarted twice with Circuit up, the last time in Sport Plus at 50 to 100 km/h
+ * and the line shown in the car is "BD<version> <codes, worst first>" or "BD<version> OK". explain() reads one back.
+ */
+const LETTER = { locked: 'L', shut: 'Q', lost: 'C', refused: 'R', build: 'B', draw: 'D', other: 'E' };
+const ORDER = ['locked', 'shut', 'lost', 'refused', 'build', 'draw', 'other'];
+const MEANS = {
+    L: ['theme locked after cluster restarts', 'lock'], Q: ['display service shut the app out', 'shut out'],
+    C: ['cluster restarted with the theme up', 'cluster restart'], R: ['cluster refused part of the theme', 'refusal'],
+    B: ['theme could not be built', 'build failure'], D: ['theme failed while drawing', 'draw failure'], E: ['other error in the app', 'other error'],
+};
+const MODES = { comfort: 'C', sport: 'S', sportplus: 'P', eco: 'E' };
+const MODE_NAMES = { C: 'Comfort', S: 'Sport', P: 'Sport Plus', E: 'Eco Pro', X: 'mode not known' };
+const SPEEDS = ['standing', 'under 50 km/h', '50 to 100 km/h', '100 to 150 km/h', 'over 150 km/h'];
+/** The two characters for a line's car state ("sportplus 82km/h ..."): mode letter and speed band, '' with no state. */
+function where(snap) {
+    if (!snap) return '';
+    const mode = MODES[String(snap).split(' ')[0]] || 'X', m = /(\d+)km\/h/.exec(snap);
+    if (!m) return mode + 'X';
+    const v = +m[1];
+    return mode + (v < 3 ? 0 : v < 50 ? 1 : v < 100 ? 2 : v < 150 ? 3 : 4);
+}
+/** "0.1.3" -> "013"; a version with a number past 9 stays as written. */
+const vcode = (v) => (/^\d\.\d\.\d$/.test(v) ? String(v).replace(/\./g, '') : String(v || '?'));
+/** What a code line or one code means, in plain words: an array of lines (never throws; unknown parts are said so). */
+function explain(line) {
+    const out = [];
+    String(line || '').trim().split(/[\s,]+/).forEach((w) => {
+        if (!w) return;
+        let m = /^BD(\d)(\d)(\d)$/i.exec(w);
+        if (m) { out.push('Bimmer\'D ' + m[1] + '.' + m[2] + '.' + m[3]); return; }
+        if (/^BD[\d.]+$/i.test(w)) { out.push('Bimmer\'D ' + w.slice(2)); return; }
+        if (/^OK$/i.test(w)) { out.push('No trouble recorded'); return; }
+        if (/^\+\d+$/.test(w)) { out.push('and ' + w.slice(1) + ' more (open Send report for all of them)'); return; }
+        m = /^([LQCRBDE])(\d)(?:-([A-Z]{2,3}))?(?:-([CSPEX])([0-4X]))?$/i.exec(w);
+        if (!m) { out.push(w + ': not a Bimmer\'D code'); return; }
+        const k = m[1].toUpperCase(), n = +m[2];
+        let t = w.toUpperCase() + ': ' + MEANS[k][0] + ', ' + (n >= 9 ? '9 times or more' : n === 1 ? 'once' : n + ' times');
+        if (m[3]) t += ', theme ' + m[3].toUpperCase();
+        if (m[4]) t += ', last in ' + MODE_NAMES[m[4].toUpperCase()] + (m[5].toUpperCase() === 'X' ? '' : ', ' + SPEEDS[+m[5]]);
+        out.push(t);
+    });
+    return out;
+}
 /** Which of the counted things a line's text is, and the theme it names: { kind, theme } or null. */
 function kindOf(text) {
     for (let i = 0; i < KINDS.length; i++) {
@@ -64,17 +114,27 @@ function BlackBox(o) {
     this._count();
 }
 BlackBox.prototype._count = function () {
-    const c = { up: 0, lost: 0, locked: 0, refused: 0, errors: 0 }, per = {};
+    this.c = { up: 0, lost: 0, locked: 0, refused: 0, build: 0, draw: 0, shut: 0, errors: 0 }; this.per = {}; this.tc = {};
     this.lines.forEach((l) => {
         const p = parse(l);
         if (!p) return;
-        if (p.lvl === 'E') c.errors++;
-        const k = kindOf(p.text.split(' | ')[0]);
-        if (!k) return;
-        c[k.kind]++;
-        if (k.theme) { const t = per[k.theme] || (per[k.theme] = { up: 0, lost: 0, locked: 0, refused: 0 }); t[k.kind]++; }
+        const at = p.text.indexOf(' | ');
+        this._tally(p.lvl, at < 0 ? p.text : p.text.slice(0, at), at < 0 ? '' : p.text.slice(at + 3));
     });
-    this.c = c; this.per = per;
+};
+/** One line into the counts: the totals, the totals of its theme, and its trouble code (kind and theme) with where it last was. */
+BlackBox.prototype._tally = function (lvl, text, snap) {
+    const c = this.c, k = kindOf(text);
+    if (lvl === 'E') c.errors++;
+    if (k) {
+        c[k.kind]++;
+        if (k.theme) { const t = this.per[k.theme] || (this.per[k.theme] = { up: 0, lost: 0, locked: 0, refused: 0, build: 0, draw: 0 }); t[k.kind]++; }
+    }
+    const kind = k ? k.kind : lvl === 'E' ? 'other' : '';
+    if (!kind || kind === 'up') return;
+    const theme = (k && k.theme) || '', key = kind + ' ' + theme;
+    const e = this.tc[key] || (this.tc[key] = { kind: kind, theme: theme, n: 0, where: '' });
+    e.n++; e.where = where(snap);
 };
 BlackBox.prototype._write = function (line) {
     this.lines.push(line);
@@ -109,17 +169,13 @@ BlackBox.prototype.add = function (lvl, text) {
 BlackBox.prototype._line = function (now, lvl, text, snap) {
     let line = text.slice(0, LINE_MAX);
     const k = kindOf(text);
+    let s = '';
     // the car's state on the lines that matter: trouble, and a theme going up or coming down
     if (snap && this.snap && (lvl !== 'I' || k || /^theme \w+ down/.test(text))) {
-        let s = '';
-        try { s = one(this.snap()); } catch (e) { s = ''; }
-        if (s) line += ' | ' + s.slice(0, 80);
+        try { s = one(this.snap()).slice(0, 80); } catch (e) { s = ''; }
+        if (s) line += ' | ' + s;
     }
-    if (lvl === 'E') this.c.errors++;
-    if (k) {
-        this.c[k.kind]++;
-        if (k.theme) { const t = this.per[k.theme] || (this.per[k.theme] = { up: 0, lost: 0, locked: 0, refused: 0 }); t[k.kind]++; }
-    }
+    this._tally(lvl, text, s);
     this._write(new Date(now).toISOString().slice(0, 19) + 'Z ' + lvl + ' ' + line);
 };
 /** A log like `log` whose info, warn and error lines are also recorded. */
@@ -133,13 +189,34 @@ BlackBox.prototype.tee = function (log) {
     });
     return out;
 };
-BlackBox.prototype.counts = function () { return { up: this.c.up, lost: this.c.lost, locked: this.c.locked, refused: this.c.refused, errors: this.c.errors }; };
+BlackBox.prototype.counts = function () { const c = this.c; return { up: c.up, lost: c.lost, locked: c.locked, refused: c.refused, build: c.build, draw: c.draw, shut: c.shut, errors: c.errors }; };
+/** The trouble codes, worst first: [{ code, text }] where text says it in plain words. Empty with no trouble. */
+BlackBox.prototype.codes = function () {
+    try {
+        const tc = this.tc;
+        return Object.keys(tc).map((k) => tc[k])
+            .sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || b.n - a.n || (a.theme < b.theme ? -1 : 1))
+            .map((e) => {
+                const L = LETTER[e.kind], code = L + Math.min(9, e.n) + (e.theme ? '-' + e.theme.slice(0, 3).toUpperCase() : '') + (e.where ? '-' + e.where : '');
+                let text = plural(e.n, MEANS[L][1]) + (e.theme ? ' on ' + e.theme.charAt(0).toUpperCase() + e.theme.slice(1) : '');
+                if (e.where) text += ', last in ' + MODE_NAMES[e.where.charAt(0)] + (e.where.charAt(1) === 'X' ? '' : ', ' + SPEEDS[+e.where.charAt(1)]);
+                return { code: code, text: text };
+            });
+    } catch (e) { return []; }
+};
+/** The record as one line to type or say: "BD013 OK", "BD013 C2-CIR-P2 L1-CIR-P2", at most `max` codes then "+<how many more>". */
+BlackBox.prototype.codeLine = function (max) {
+    const all = this.codes(), n = max || 4, head = 'BD' + vcode(this.version);
+    if (!all.length) return head + ' OK';
+    return head + ' ' + all.slice(0, n).map((c) => c.code).join(' ') + (all.length > n ? ' +' + (all.length - n) : '');
+};
 /** The record in a few words, for the Settings row. */
 BlackBox.prototype.headline = function () {
     const c = this.c, parts = [];
     if (c.lost) parts.push(plural(c.lost, 'cluster restart'));
     if (c.refused) parts.push(plural(c.refused, 'refusal'));
     if (c.locked) parts.push(plural(c.locked, 'lock'));
+    if (c.build + c.draw) parts.push(plural(c.build + c.draw, 'theme failure'));
     if (!parts.length && c.errors) parts.push(plural(c.errors, 'error'));
     return parts.length ? parts.join(', ') : 'No trouble recorded';
 };
@@ -152,6 +229,7 @@ BlackBox.prototype.brief = function (status, fits) {
         const c = this.c, all = this.lines.map(parse).filter((p) => p), out = [];
         const add = (l) => { if (fits(out.concat([l]).join('\n'))) { out.push(l); return true; } return false; };
         if (!add('Bimmer\'D ' + this.version + (all.length ? ', since ' + all[0].day + ' ' + all[0].time + ' UTC' : ''))) return '';
+        add('code: ' + this.codeLine(12));
         add('up ' + c.up + ', restarts ' + c.lost + ', refusals ' + c.refused + ', locks ' + c.locked + ', errors ' + c.errors);
         if (status) add('now: ' + one(status).slice(0, 80));
         Object.keys(this.per).filter((t) => this.per[t].lost || this.per[t].refused || this.per[t].locked)
@@ -173,6 +251,8 @@ BlackBox.prototype.report = function (status) {
         if (status) out.push('Now: ' + one(status).slice(0, 120));
         out.push(all.length ? 'Since ' + all[0].day + ' ' + all[0].time + ': themes up ' + c.up + ', cluster restarts ' + c.lost + ', refusals ' + c.refused +
             ', locks ' + c.locked + ', errors ' + c.errors : 'Nothing recorded yet.');
+        out.push('Code: ' + this.codeLine(12));
+        this.codes().forEach((k) => out.push('  ' + k.code + ': ' + k.text));
         const bad = Object.keys(this.per).filter((t) => this.per[t].lost || this.per[t].refused || this.per[t].locked);
         bad.forEach((t) => { const p = this.per[t]; out.push(t + ': up ' + p.up + ', restarts ' + p.lost + ', refusals ' + p.refused + ', locks ' + p.locked); });
         const trouble = all.filter((p) => p.lvl !== 'I').slice(-10).reverse();
@@ -183,4 +263,4 @@ BlackBox.prototype.report = function (status) {
     } catch (e) { return 'Bimmer\'D report: could not be made (' + (e && e.message || e) + ')'; }
 };
 
-module.exports = { BlackBox: BlackBox, kindOf: kindOf, parse: parse, MAX_BYTES: MAX_BYTES, KEEP_BYTES: KEEP_BYTES, BURST: BURST, BURST_MS: BURST_MS };
+module.exports = { BlackBox: BlackBox, kindOf: kindOf, parse: parse, explain: explain, where: where, MAX_BYTES: MAX_BYTES, KEEP_BYTES: KEEP_BYTES, BURST: BURST, BURST_MS: BURST_MS };

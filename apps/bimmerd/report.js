@@ -1,13 +1,15 @@
 'use strict';
 /**
- * report.js - Settings > Send report: one QR code holding a link to the project's report form on GitHub with the
- * black box's short report already written into it (blackbox.js brief()). A phone camera opens the link, the form
+ * report.js - Settings > Send report: the trouble code (blackbox.js codeLine(): a line short enough to type into a
+ * message) with what each part means, and one QR code holding a link to the project's report form on GitHub with the
+ * code and the black box's short report already written into it (blackbox.js brief()). A phone camera opens the link, the form
  * shows the report, the owner adds what they saw and presses Submit. Nothing is sent by the car: the head unit has no
  * part in it beyond drawing the code, and nothing leaves the phone until its owner submits the form.
  *
- *   link(base, version, text)   the form's address with the title and the report filled in
- *   room(base, version)         how many bytes of report (as written in a link) fit the largest code used
- *   sendSheet({ url: () => string })   the sheet (kit sheet.js): the code, what to do, Refresh and Back
+ *   link(base, version, text, code)   the form's address with the title, the trouble code and the report filled in
+ *   room(base, version, code)         how many bytes of report (as written in a link) fit the largest code used
+ *   sendSheet({ url: () => string, code: () => string, codes: () => [{ code, text }] })
+ *                                     the sheet (kit sheet.js): the QR code, the trouble code, Refresh and Back
  *
  * The code is the smallest of VERSIONS that holds the link, so a short report is a coarse, easy code. Plain Node 8.
  */
@@ -19,14 +21,16 @@ const VERSIONS = [8, 10, 12, 15, 18, 20];
 const MAX = VERSIONS[VERSIONS.length - 1];
 /** Text as it is written in a link's query: percent-encoded, a space as "+". */
 const enc = (s) => encodeURIComponent(String(s)).replace(/%20/g, '+').replace(/'/g, '%27');
-const head = (base, version) => base + (base.indexOf('?') < 0 ? '?' : '&') + 'template=report.yml&title=' + enc('Report from the car (' + version + ')') + '&version=' + enc(version) + '&report=';
-function link(base, version, text) { return head(base, version) + enc(text); }
-function room(base, version) { return qr.capacity(MAX, 'L') - Buffer.byteLength(head(base, version)); }
+const head = (base, version, code) => base + (base.indexOf('?') < 0 ? '?' : '&') + 'template=report.yml&title=' + enc('Report from the car (' + version + ')') + '&version=' + enc(version) +
+    (code ? '&code=' + enc(code) : '') + '&report=';
+function link(base, version, text, code) { return head(base, version, code) + enc(text); }
+function room(base, version, code) { return qr.capacity(MAX, 'L') - Buffer.byteLength(head(base, version, code)); }
 
 function sendSheet(o) {
-    const st = { focus: 0, url: '', code: null, error: '' };
+    const st = { focus: 0, url: '', code: null, error: '', line: '', codes: [] };
     const load = () => {
         st.code = null; st.error = '';
+        try { st.line = o.code ? String(o.code()) : ''; st.codes = o.codes ? o.codes() || [] : []; } catch (e) { st.line = ''; st.codes = []; }
         try {
             st.url = String(o.url());
             const n = Buffer.byteLength(st.url);
@@ -63,19 +67,22 @@ function sendSheet(o) {
                 }
             } else r.text(st.error, x0, TOP + 60, 24, t.dim);
             const tx = x0 + box + 50, tw = 1600 - 40 - tx;
-            r.text('Send report', tx, TOP + 46, 34, t.text, { font: 'bold' });
-            ['1. Point your phone\'s camera at the code', '    and open the link (GitHub, free account).',
-                '2. The report is already filled in. Add what', '    you saw, and photos if you have them.',
-                '3. Press Submit.'].forEach((h, i) => r.text(h, tx, TOP + 96 + i * 32, 22, i % 2 === 0 || i === 4 ? t.text : t.dim));
-            r.text('Nothing is sent from the car. The code holds only', tx, TOP + 276, 20, t.dim);
-            r.text('what the app saw: no VIN, no position.', tx, TOP + 302, 20, t.dim);
-            const by = TOP + 336, bw = Math.floor((tw - 16) / 2);
+            r.text('Your code', tx, TOP + 40, 22, t.dim);
+            r.text(st.line || 'No code', tx, TOP + 84, st.line.length > 40 ? 30 : 38, t.text, { font: 'bold' });
+            // what the code says, in words: three lines, the worst first
+            const says = st.codes.length ? st.codes.slice(0, 3).map((c) => c.code + '   ' + c.text) : ['No trouble recorded.'];
+            if (st.codes.length > 3) says[2] = 'and ' + (st.codes.length - 2) + ' more, all in the report the square code sends';
+            says.forEach((h, i) => r.text(h, tx, TOP + 122 + i * 28, 20, t.dim));
+            r.text('Type that code into a message or a post: it is the whole', tx, TOP + 224, 22, t.text);
+            r.text('picture in one line. Or point a phone camera at the square', tx, TOP + 254, 22, t.text);
+            r.text('code: it opens the report form with everything filled in.', tx, TOP + 284, 22, t.text);
+            r.text('Nothing is sent from the car. No VIN, no position.', tx, TOP + 316, 20, t.dim);
+            const by = TOP + 344, bw = Math.floor((tw - 16) / 2);
             BUTTONS.forEach((b, i) => {
                 const x = tx + i * (bw + 16);
                 pill(r, t, x, by, bw, 50, b.label, i === st.focus);
                 targets.push({ x: x, y: by - 6, w: bw, h: 62, act: () => { st.focus = i; return b.run(); } });
             });
-            r.text('More detail: Full report, the next row in Settings.', tx, Math.min(bottom - 8, by + 92), 20, t.dim);
             return targets;
         },
         move(d) { st.focus = Math.max(0, Math.min(BUTTONS.length - 1, st.focus + (d > 0 ? 1 : -1))); },
@@ -83,7 +90,7 @@ function sendSheet(o) {
         back() { return 'close'; },
         top() { return st.focus === 0; },
         /** The link in the code as it is now, and the code's size in modules (tests). */
-        contents() { return { url: st.url, size: st.code ? st.code.size : 0, error: st.error }; },
+        contents() { return { url: st.url, size: st.code ? st.code.size : 0, error: st.error, line: st.line, codes: st.codes }; },
     };
 }
 

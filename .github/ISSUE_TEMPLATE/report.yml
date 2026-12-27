@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you. If you scanned the code in **Settings > Send report**, the report box below is already filled in: add what you saw and press Submit.
-        Came here another way? Scan the pages of **Settings > Full report** with your phone and paste the text, or attach photos of them.
+        Thank you. If you scanned the square code in **Settings > Send report**, the code and report below are already filled in: add what you saw and press Submit.
+        Came here another way? Type the one-line code that **Settings > Send report** shows (it starts with BD) into the Code box. That is enough.
   - type: input
     id: car
     attributes:
@@ -21,6 +21,12 @@ body:
     attributes:
       label: Bimmer'D version
       description: Top of the app's Settings.
+  - type: input
+    id: code
+    attributes:
+      label: Code
+      description: The line Settings > Send report shows, as written. It says what went wrong, on which theme, and how the car was being driven.
+      placeholder: BD013 C2-CIR-P2
   - type: textarea
     id: what
     attributes:
