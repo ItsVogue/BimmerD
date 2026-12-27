@@ -32,6 +32,7 @@ const path = require('path');
 const TICK_MS = 50;
 const TRIAL_MS = 10000;
 const FAILS = 3;
+const SETTLE_MS = 1200;      // a theme goes up once it has been the choice this long: flicking through the list sends the cluster nothing
 const SLOTS_MS = 250;         // how often BMW's slot table is asked for while a theme is up
 
 function App(o) {
@@ -48,6 +49,10 @@ function App(o) {
     this.note = '';
     this.aside = '';           // why the theme is off for BMW's own content, or ''
     this.slotsAt = 0;
+    this.settleMs = o.settleMs === undefined ? SETTLE_MS : o.settleMs;
+    this.wanted = null; this.wantedAt = 0;
+    this.panel = '';           // the cluster panel's state, as the display service last told it
+    this.quarantine = '';      // why the display service keeps the app off the cluster, or ''
     const left = this._readTrial();
     if (left) {
         this.locked[left] = 'was up when the app or the cluster stopped';
@@ -127,7 +132,8 @@ App.prototype._tick = function () {
     const aside = bmw && bmw.aside ? bmw.why : '';
     if (aside !== this.aside) { this.aside = aside; this.log.info(aside ? 'stepping aside for BMW: ' + aside : 'BMW content gone: theme back'); }
     if (this.shown !== null && (veh === 'drop' || want !== this.shown || aside)) this._down(veh === 'drop' ? 'the car is off' : aside ? 'BMW ' + aside : 'another theme chosen');
-    if (this.shown === null && want !== null && veh === 'free' && !aside) this._up(want);
+    if (want !== this.wanted) { this.wanted = want; this.wantedAt = Date.now(); }
+    if (this.shown === null && want !== null && veh === 'free' && !aside && !this.quarantine && Date.now() - this.wantedAt >= this.settleMs) this._up(want);
     if (this.shown === null || !this.update) return;
     if (bmw) {
         let can = true;
@@ -160,6 +166,28 @@ App.prototype.start = function () {
         const cr = this.engine.cr;
         if (cr && cr.on) {
             cr.on('error', (e) => this.log.warn('display service: ' + (e && e.message || e)));
+            // kept off the cluster by the display service's loss guard (two cluster restarts blamed on the app in ten
+            // minutes): nothing sent reaches the display until the car has been off for two minutes
+            cr.on('quarantine', (why) => this._guard('quarantine', () => {
+                this.quarantine = why || '';
+                if (why) { this.log.error('display service: quarantined: ' + why); this._down('the display service keeps the app off the cluster'); }
+                else this.log.info('display service: quarantine over');
+            }));
+            // the cluster's renderer restarts when a picture is too much for it (its watchdog). The display service
+            // would put the same theme straight back, and a second restart shuts the app out, so the theme that was
+            // up comes down and stays locked until another is chosen
+            cr.on('target', (name, state, holder, reason) => this._guard('target', () => {
+                if (name !== 'panel') return;
+                const was = this.panel; this.panel = state;
+                this.log.info('cluster panel: ' + state + (holder ? ', held by ' + holder : '') + (reason ? ' (' + reason + ')' : ''));
+                if (was === 'shown' && (state === 'unavailable' || state === 'acquiring') && this.shown !== null) {
+                    const id = this.shown;
+                    this.log.error('the cluster went away with theme ' + id + ' up (' + this._guard('cost', () => this.engine.cost()) + '): locked');
+                    this._down('the cluster went away');
+                    this.locked[id] = 'the cluster restarted while it was up'; this.lockedPick = id;
+                }
+            }));
+            cr.on('layer', (ref, state, reason) => { if (state === 'error') this.log.error('display service: layer ' + ref + ' refused: ' + reason); });
             cr.on('disconnected', () => this.log.warn('display service gone: the client connects again by itself'));
         }
         this.timer = setInterval(() => this._guard('tick', () => this._tick()), TICK_MS);
@@ -178,6 +206,7 @@ App.prototype.stop = function () {
 App.prototype.status = function () {
     const id = this.get('theme');
     if (!this.ready) return 'Waiting for the display service (cluster-render)';
+    if (this.quarantine) return 'The cluster restarted twice, so its display service is keeping Bimmer\'D off. Switch the car off for two minutes';
     if (id && this.locked[id]) return 'Theme locked: ' + this.locked[id] + '. Choose another theme';
     if (!id || id === 'off') return 'Off: BMW\'s own cluster';
     if (this.shown === null && this.aside) return 'Paused for BMW\'s ' + this.aside;

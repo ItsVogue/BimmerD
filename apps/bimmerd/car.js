@@ -36,6 +36,7 @@ const ENV = 'de.bmw.infrastructure.EnvironmentalInformation';
 const VCOND = 'de.bmw.infrastructure.VehicleCondition';
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle';
 const LIGHT = 'de.bmw.body.Light';
+const POWERTRAIN = 'de.bmw.powertrain.Powertrain';
 const Native = require('./native.js').Native;
 
 /* The units the car itself is set to show. Numbers as other apps read them (the kit's car_vitals and live_data,
@@ -82,6 +83,32 @@ function gearOf(x) {
     const v = enumOf(x);
     if (isNum(v)) return v >= 3 && v <= 12 ? v - 2 : v === 1 ? -1 : v === 2 ? 0 : undefined;
     return GEARS[v];
+}
+/** DataPowerTrain2.statusGearSelectionDrive: P / R / N and the gear in one enum, names or wire numbers (N = 1, R = 2,
+ *  P = 3, NP = 4, _1 = 5 ... _9 = 13). Some cars never send statusGearboxDrive (a 2021 M340i among them: its gear
+ *  stayed blank on the first drive); this comes in another event group. -> { stage, gear } or undefined. */
+function selectionOf(x) {
+    const v = enumOf(x);
+    const n = isNum(v) ? v : { N: 1, R: 2, P: 3, NP: 4 }[v] || (/^_\d$/.test(String(v)) ? 4 + Number(String(v).slice(1)) : undefined);
+    if (n === 1) return { stage: 'N', gear: 0 };
+    if (n === 2) return { stage: 'R', gear: -1 };
+    if (n === 3) return { stage: 'P', gear: 0 };
+    if (n === 4) return { stage: undefined, gear: 0 };
+    if (n >= 5 && n <= 13) return { stage: 'D', gear: n - 4 };
+    return undefined;
+}
+/** The gear the cluster itself shows (Powertrain dataDisplayGearboxSecure, its parts named dummy1..8 on the head unit):
+ *  dummy1 the gear (1..9 or _1_P_GANG ..), dummy4 the position (P = 1, R = 2, N = 3, D = 4). -> { stage, gear } or undefined. */
+function displayGearOf(v) {
+    if (!v || typeof v !== 'object') return undefined;
+    const g = v.dummy1 !== undefined ? v.dummy1 : v.displayGear;
+    const pos = STAGES[enumOf(v.dummy4 !== undefined ? v.dummy4 : v.displayPositionGearbox)];
+    const m = /^_(\d)_P_+GANG$/.exec(String(g));
+    const n = isNum(g) ? (g >= 1 && g <= 9 ? g : undefined) : m ? Number(m[1]) : undefined;
+    if (pos === 'R') return { stage: 'R', gear: -1 };
+    if (pos === 'P' || pos === 'N') return { stage: pos, gear: 0 };
+    if (n !== undefined) return { stage: pos, gear: n };
+    return undefined;
 }
 const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' };
 const PROGRAMS = { S_MINUS_PROGRAMM: 'S', M_MINUS_PROGRAMM: 'M', 1: 'S', 2: 'M' };
@@ -175,6 +202,15 @@ Car.prototype._handlers = function () {
         if (g !== undefined) { self.gear = g; self.have.gear = true; }
         self.seen++;
     });
+    // the same from the two other places a car has it; whichever the car sends (the last one heard counts)
+    const other = (name, got, raw) => {
+        self._once('gear:' + name, 'gear: from ' + name + ' (' + JSON.stringify(raw) + ')');
+        if (!got) return;
+        if (got.stage !== undefined || got.gear !== 0) self.stage = got.stage;
+        self.gear = got.gear; self.have.gear = true; self.seen++;
+    };
+    add(VINFO, 'DataPowerTrain2', (v) => { other('DataPowerTrain2', selectionOf(v.statusGearSelectionDrive), v.statusGearSelectionDrive); });
+    add(POWERTRAIN, 'dataDisplayGearboxSecure', (v) => { other('the cluster\'s own gear', displayGearOf(v), [v.dummy1, v.dummy4]); });
     add(MDRIVE, 'dataDisplayGearbox', (v) => {
         const raw = enumOf(v.displayProgramGearbox);
         self.program = PROGRAMS[raw] || null;
@@ -372,7 +408,8 @@ Car.SIGNALS = (function () {
     s[CDS] = { statusEngineSpeed2: 'rs', statusEngineTemperature: 'rs' };
     s[VEHICLE2] = { statusCarSpeed2: 'rs' };
     s[FES] = { statusFESVehicleDynamicSwitchHMI: 'rs', statusSwitchDriveDynamicSport2: 'rs', statusActualValueTorque2: 'rs' };
-    s[VINFO] = { statusGearboxDrive: 's' };
+    s[VINFO] = { statusGearboxDrive: 's', DataPowerTrain2: 's' };
+    s[POWERTRAIN] = { dataDisplayGearboxSecure: 's', _optional: 'the gear the cluster itself shows, for cars that send no other' };
     s[KOMBI] = { statusRangeTankStatus: 'rs', statusShowTimeDate: 'rs', statusBordcomputerAverage: 'rs', statusMenuCCMessage: 'rs' };
     s[LIGHT] = { IndicatorSteeringColumn: 's', _optional: 'the trip button held: the theme steps aside for BMW\'s service menu' };
     s[VEHICLE] = { statusNewCurrentUnitsStatusExt: 'rs' };
@@ -383,6 +420,8 @@ Car.SIGNALS = (function () {
 }());
 Car.modeOf = modeOf;
 Car.gearOf = gearOf;
+Car.selectionOf = selectionOf;
+Car.displayGearOf = displayGearOf;
 Car.clockText = clockText;
 
 module.exports = Car;
