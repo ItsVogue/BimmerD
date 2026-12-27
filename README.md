@@ -117,13 +117,20 @@ Pictures from the PC simulator, each in Sport Plus. BMW's own strip along the bo
   is locked for ten minutes. A theme that was up twice running when the app stopped is locked until another
   is chosen.
 - The Store's Stop all takes the theme off the cluster.
+
+## If something goes wrong
+
+Settings > Report shows what the app saw on the cluster (themes up and down, cluster restarts, refusals, locks,
+with speed, revs and drive mode at that moment) as QR codes. Any phone camera reads them as plain text; take a
+photo of every page and add the photos to an issue here. No cable or SSH needed. The record holds no VIN and
+no position.
 - Nothing is drawn while the car is off or switching on or off.
 - Off removes everything the app drew.
 
 ## Not yet confirmed on a car
 
 - Version 0.1.0 ran on one car (2021 M340i): themes drew, the gear did not show and the cluster restarted
-  after many theme changes. 0.1.1 is the answer to that and has not been on a car yet.
+  after many theme changes. Versions since then are the answer to that and have not been on a car yet.
 - Readings come from the car's signal service; a reading the car does not provide shows dashes.
 - "MHD map check" in Settings (MHD-tuned cars): one press asks the engine computer, once, for its software
   version and, on two known software versions only, one byte said to hold the active map. Two reads, nothing

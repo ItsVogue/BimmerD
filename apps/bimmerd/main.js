@@ -23,6 +23,35 @@ const Page = require('./page.js');
 
 const fs = require('fs');
 const { MhdProbe, fromDiag } = require('./mhd.js');
+const { BlackBox } = require('./blackbox.js');
+
+/** The car's state in a few words, for the black box's lines (blackbox.js): only what the car has sent. */
+function snapshot(car) {
+    const v = car.v || {}, h = car.have || {}, out = [String(car.mode || '?')];
+    if (h.speedKmh) out.push(Math.round(v.speedKmh) + 'km/h');
+    if (h.rpm) out.push(Math.round(v.rpm) + 'rpm');
+    if (h.oilC) out.push('oil ' + Math.round(v.oilC) + 'C');
+    out.push('car ' + car.vehicle());
+    return out.join(' ');
+}
+
+/**
+ * Settings > Report: the black box as QR codes a phone camera reads as they are (the kit's QR log sheet with plain
+ * text), so a drive that went wrong can be sent as photos with no cable and no SSH. Only where the kit draws the
+ * settings; the record itself is kept either way (<dataDir>/blackbox.log).
+ */
+function reportRow(ctx, box, app) {
+    if (typeof ctx.settingsRow !== 'function') return;
+    const { qrLogSheet } = require('./kit/qrlog');
+    ctx.settingsRow({
+        label: 'Report',
+        value: () => box.headline(),
+        open: () => qrLogSheet({
+            text: () => box.report(app.status()), plain: true, app: 'Bimmer\'D', version: ctx.spec.version, title: 'Report',
+            help: ['What the app saw on the cluster:', 'themes, restarts, refusals, locks.', 'Scan or photograph every page.'],
+        }),
+    });
+}
 
 /**
  * The MHD check: the Settings row "MHD map check" switched on asks the engine computer, once, which software it runs
@@ -79,8 +108,14 @@ function boot(ctx) {
     if (running) return running;
     try {
         const cfg = (ctx.spec && ctx.spec.config) || {};
-        const log = ctx.log;
-        const car = new Car(log, { tankLitres: cfg.tankLitres });
+        const car = new Car(ctx.log, { tankLitres: cfg.tankLitres });
+        // the black box: what the app says about the cluster is also kept in a short record of its own (blackbox.js)
+        let box = null, log = ctx.log;
+        try {
+            box = new BlackBox({ dir: ctx.dataDir, version: ctx.spec.version, snap: () => snapshot(car) });
+            log = box.tee(ctx.log);
+            box.add('I', 'app started, version ' + ctx.spec.version + ', node ' + process.version);
+        } catch (e) { box = null; log = ctx.log; ctx.log.warn('black box: ' + (e && e.message || e)); }
         const sock = process.env.BIMMERD_SOCKET || cfg.socketPath || DEFAULT_SOCKET;
         const engine = new Engine(ctx.spec.id, sock, (s) => log.info(s), artpack.open(path.join(__dirname, 'art')));
         const app = new App({
@@ -92,8 +127,8 @@ function boot(ctx) {
         Object.keys(w).forEach((iface) => {
             try {
                 // (the cluster's own values, fuel, range and units among them, are not always sent on change: read once a minute too; fuel and range move slowly)
-                Promise.resolve(ctx.signals.watch(iface, '1', w[iface], log, /KombiIF$/.test(iface) ? { pollMs: 60000 } : undefined))
-                    .then((s) => log.info('signal ' + iface.split('.').pop() + (s && s.error ? ': ' + s.error : ' subscribed')))
+                Promise.resolve(ctx.signals.watch(iface, '1', w[iface], ctx.log, /KombiIF$/.test(iface) ? { pollMs: 60000 } : undefined))
+                    .then((s) => ctx.log.info('signal ' + iface.split('.').pop() + (s && s.error ? ': ' + s.error : ' subscribed')))
                     .catch((e) => log.warn('signal ' + iface + ': ' + (e && e.message || e)));
             } catch (e) { log.warn('signal ' + iface + ': ' + (e && e.message || e)); }
         });
@@ -104,6 +139,7 @@ function boot(ctx) {
         try { if (ctx.app && ctx.app.on) ctx.app.on('shutdown', () => { try { app.stop(); } catch (e) { /* closing anyway */ } }); } catch (e) { /* no such event here */ }
         process.on('exit', () => { try { app.stop(); } catch (e) { /* exiting anyway */ } });
         try { mhdCheck(ctx, car, app, log); } catch (e) { log.warn('MHD check not available: ' + (e && e.message || e)); }
+        try { if (box) reportRow(ctx, box, app); } catch (e) { ctx.log.warn('report row: ' + (e && e.message || e)); }
         running = app;
         return app;
     } catch (e) {
