@@ -67,7 +67,7 @@ Native.prototype.feedStalk = function (v) {
     let note = '';
     if (s.held && v !== s.value) {
         const ms = t - s.since, key = String(s.value);
-        if (ms >= 3000 && !this.stalkSeen[key] && Object.keys(this.stalkSeen).length < 8) {
+        if (ms >= 1500 && !this.stalkSeen[key] && Object.keys(this.stalkSeen).length < 8) {
             this.stalkSeen[key] = true;
             note = 'stalk value ' + s.value + ' held ' + Math.round(ms / 1000) + ' s (rest ' + s.rest + ')';
         }
