@@ -243,6 +243,8 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x));
  *  invalid (car.js state()); a state without it (the tools' made-up ones) has them all. A missing reading is never
  *  printed as a number, never fills a bar and never trips a warning: print(), lacks() and derive() below see to it. */
 function has(s, k) { return !s.have || s.have[k] === true; }
+/* A reading only some cars have (read from the engine computer): there only where the state says so. */
+function live(s, k) { return !!s.have && s.have[k] === true; }
 
 /** The baked ground over the whole theme area (1920x644), tinted by the accent channel.
  *  Written over what is below, not blended with it (GROUND_BLEND): it is the lowest layer and its alpha is 1 at every pixel. */
@@ -665,10 +667,13 @@ const WHAT = {
     gpk: (s, r, d) => d.gPk.toFixed(2),
     // the tile that used to time 0-60 (its name in the baked art is still 'sprint'): oil pressure where the engine
     // computer is read for it (car/main.js, the owner's choice), else the engine's power, which every car sends
-    sprint: (s, r) => (has(s, 'oilBar') ? (r.psi ? String(Math.round(s.oilBar * 14.5038)) : s.oilBar.toFixed(1))
+    sprint: (s, r) => (live(s, 'oilBar') ? (r.psi ? String(Math.round(s.oilBar * 14.5038)) : s.oilBar.toFixed(1))
         : has(s, 'powerKw') ? String(Math.round(Math.max(0, s.powerKw) * (r.us ? 1.34102 : 1))) : '---'),
-    sprint_t: (s, r) => (has(s, 'oilBar') ? (r.psi ? 'OIL PSI' : 'OIL BAR') : r.us ? 'POWER HP' : 'POWER KW'),
-    vmax: (s, r, d) => String(Math.round(r.us ? d.vmax * 0.621371 : d.vmax)),
+    sprint_t: (s, r) => (live(s, 'oilBar') ? (r.psi ? 'OIL PSI' : 'OIL BAR') : r.us ? 'POWER HP' : 'POWER KW'),
+    // top speed's tile: the air-fuel ratio where the engine computer is read for it, else the top speed as before
+    vmax: (s, r, d) => (live(s, 'afr') ? (s.afr >= 20 ? '20+' : s.afr.toFixed(1)) : d && d.lack && d.lack.vmax ? '--' : String(Math.round(r.us ? d.vmax * 0.621371 : d.vmax))),
+    vmax_t: (s) => (live(s, 'afr') ? 'AFR' : 'TOP SPEED'),
+    vmax_ts: (s) => (live(s, 'afr') ? 'AFR' : 'V MAX'),
     rpmpk: (s, r, d) => String(Math.round(d.rpmPk / 10) * 10),
 };
 /* The reading (its name in the state) a tile, its bar and its warning need. */
@@ -681,7 +686,7 @@ const DASH = {
     g: () => '-.--', gpk: () => '-.--', vmax: () => '--', rpmpk: () => '----',
 };
 /** Is what tile "what" shows missing: its reading (s.have), or for a derived value the reading it is worked out from (d.lack). */
-function lacks(what, s, d) { return NEED[what] ? !has(s, NEED[what]) : !!(d && d.lack && d.lack[what]); }
+function lacks(what, s, d) { return what === 'vmax' ? false : NEED[what] ? !has(s, NEED[what]) : !!(d && d.lack && d.lack[what]); }
 /** The one place a reading becomes text: what tile "what" prints, or its dashes while it is missing. */
 function print(what, s, r, d) { return lacks(what, s, d) ? DASH[what](r) : WHAT[what](s, r, d); }
 /* How many dashes stand in for tile "what" where its face has no '-' (at()'s o.dash): only where it prints nothing else. */

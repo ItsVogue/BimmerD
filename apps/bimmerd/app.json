@@ -292,7 +292,7 @@
     },
     {
       "key": "engineLive",
-      "label": "Oil pressure from the engine computer (B38/B48/B58)",
+      "label": "Oil pressure and AFR from the engine computer (B38/B48/B58)",
       "type": "bool",
       "default": false
     },

@@ -125,7 +125,7 @@ function build(e) {
         pk: [(us, r) => (r.psi ? 'PEAK PSI' : 'PEAK BAR'), (s, r, d) => (k.lacks('boostpk', s, d) ? (r.psi ? '--.-' : '-.--') : r.psi ? f1(d.boostPk * 14.5038) : f2(d.boostPk))],
         sprint: [(us, r, s) => (s ? k.print('sprint_t', s, r) : 'POWER HP'), (s, r, d) => k.print('sprint', s, r, d)],
         rpm: [() => 'MAX RPM', (s, r, d) => (k.lacks('rpmpk', s, d) ? '----' : Math.round(d.rpmPk / 10) * 10)],
-        vmax: [(us) => (us ? 'MAX MPH' : 'MAX KM/H'), (s, r, d) => (k.lacks('vmax', s, d) ? '--' : Math.round(r.us ? d.vmax * 0.621371 : d.vmax))],
+        vmax: [(us, r, s) => (s && s.have && s.have.afr ? 'AFR' : us ? 'MAX MPH' : 'MAX KM/H'), (s, r, d) => k.print('vmax', s, r, d)],
     };
     const OWN = [[Q.time, Q.out, Q.range], [Q.g, Q.pk, Q.sprint], [Q.g, Q.pk, Q.sprint, Q.rpm, Q.vmax]];
     column('0', [384, 440, 496], OWN[0]);

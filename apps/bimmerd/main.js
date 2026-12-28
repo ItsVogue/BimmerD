@@ -150,12 +150,12 @@ function mhdCheck(ctx, car, app, log) {
     const timer = setInterval(tick, 5000);
     if (timer.unref) timer.unref();
     // Settings > "Oil pressure from the engine computer" (off until the owner switches it on): while a theme is up in
-    // Sport or Sport Plus, live.js reads it about once a second (two read-only identifiers, its own guards) for the
-    // tile that used to time 0-60. This timer sends nothing itself.
+    // Sport or Sport Plus, live.js reads oil pressure and lambda about once a second each (three read-only identifiers,
+    // its own guards) for the tiles that used to show 0-60 and top speed. This timer sends nothing itself.
     let live = null, liveSaid = false;
     const liveTick = () => {
         try {
-            if (ctx.settings.get('engineLive') !== true) { car.oilP = null; return; }
+            if (ctx.settings.get('engineLive') !== true) { car.oilP = null; car.lam = null; return; }
             if (app.paused || app.shown === null || (car.mode !== 'sport' && car.mode !== 'sportplus')) return;
             if (live && live.off) return;
             if (probe && probe.busy) return;          // the MHD read has the line
@@ -164,11 +164,14 @@ function mhdCheck(ctx, car, app, log) {
                 if (probe && probe.busy) return null;
                 diag.quiet = true;
                 return live.poll();
-            }).then((r) => { if (r) car.oilP = { bar: r.oilBar, at: car.now() }; })
+            }).then((r) => {
+                if (r && r.oilBar !== undefined) car.oilP = { bar: r.oilBar, at: car.now() };
+                if (r && r.lambda !== undefined) car.lam = { v: r.lambda, at: car.now() };
+            })
                 .catch((e) => { if (!liveSaid) { liveSaid = true; log.warn('engine readings: ' + (e && e.message || e)); } });
         } catch (e) { /* next tick */ }
     };
-    const liveTimer = setInterval(liveTick, 1000);
+    const liveTimer = setInterval(liveTick, 500);
     if (liveTimer.unref) liveTimer.unref();
     if (typeof ctx.settingsRow === 'function') {
         const cardSheet = require('./kit/sheet').cardSheet;

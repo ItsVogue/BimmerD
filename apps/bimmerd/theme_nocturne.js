@@ -33,7 +33,7 @@ const BESIDE = (y) => ({ speed: [LX, y], unit: [LX, y + 108], gear: [RX, y], gea
 /* The quiet readings beside the map: caption, colour, and when the number takes a warning's colour (as the baked tiles do). */
 const READ = {
     oil: ['OIL', 'c4', (s) => (s.oilC > 128 ? k.RED : null)], coolant: ['WATER', 'c1', (s) => (s.coolantC > 112 ? k.RED : null)],
-    boost: ['BOOST', 'c3'], boostpk: ['PEAK BOOST', 'c3'], g: ['ACCEL G', 'c2', (s, d) => (d.g < -0.05 ? k.RED : null)], sprint: ['0-60 MPH', 'c5'],
+    boost: ['BOOST', 'c3'], boostpk: ['PEAK BOOST', 'c3'], g: ['ACCEL G', 'c2', (s, d) => (d.g < -0.05 ? k.RED : null)], sprint: ['POWER HP', 'c5'], vmax: ['TOP SPEED', 'c3'],
 };
 
 /* A text layer has no alpha a channel could drive: labels that come and go together fade by their colour's alpha
@@ -130,14 +130,14 @@ function build(e) {
             if (tick++ % 2) return;
             made.forEach((m) => {
                 m.val.set(k.print(m.what, s, r, d));
-                if (m.what === 'sprint') m.cap.set(k.print('sprint_t', s, r, d));
+                if (m.what === 'sprint' || m.what === 'vmax') m.cap.set(k.print(m.what + '_t', s, r, d));
                 const q = READ[m.what], w = q[2] && !k.lacks(m.what, s, d) ? q[2](s, d) : null;
                 if (w !== m.warn) { m.warn = w; m.val.color((w || QUIET.white).concat(1)); }
             });
         };
     });
     quiet('4', [450, 566], ['oil', 'coolant'], ['boost', 'g']);
-    quiet('5', [408, 500, 592], ['oil', 'coolant', 'sprint'], ['boost', 'boostpk', 'g']);
+    quiet('5', [408, 500, 592], ['oil', 'coolant', 'sprint'], ['boost', 'vmax', 'g']);
 
     const setMode = k.modes(accent, null, NIGHT), der = k.derive();
     return function update(s) {

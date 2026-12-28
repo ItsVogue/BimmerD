@@ -161,6 +161,7 @@ function Car(log, opts) {
     this.gears = { box: null, sel: null, disp: null };      // the gear from each place a car has it: { stage, gear } or null
     this.program = null;
     this.mode = 'comfort'; this.fesWorks = false; this.mDrive = false;
+    this.lam = null;           // { v, at }: lambda read from the engine computer, null until then
     this.oilP = null;          // { bar, at }: oil pressure read from the engine computer (car/main.js), null until then
     this.tune = null;          // { map: 1 to 4, at } once the tune's active map was read (car/main.js)
     this.clock = null;         // { ms: time of day, at: when we got it }
@@ -407,7 +408,7 @@ Car.prototype._real = function () {
     return { speedKmh: ok('speedKmh'), rpm: ok('rpm'), gear: this._gear() !== null, mode: h.mode === true,
         oilC: ok('oilC'), coolantC: ok('coolantC'), boostBar: ok('boostBar'), fuel: ok('fuelL'), rangeKm: ok('rangeKm'),
         time: h.time === true, outsideC: ok('outsideC'), powerKw: ok('torqueNm') && ok('rpm'),
-        oilBar: !!this.oilP && now - this.oilP.at < OIL_FRESH_MS };
+        oilBar: !!this.oilP && now - this.oilP.at < OIL_FRESH_MS, afr: !!this.lam && now - this.lam.at < OIL_FRESH_MS };
 };
 
 /** The state a theme draws: always whole numbers and strings a theme can show, whatever the car has sent so far.
@@ -427,6 +428,7 @@ Car.prototype.state = function (p) {
         fuel: fuel, rangeKm: have.rangeKm ? v.rangeKm : 0, time: this._time(o.clock), outsideC: have.outsideC ? v.outsideC : 0,
         powerKw: have.powerKw ? v.torqueNm * v.rpm / 9549.3 : 0,
         oilBar: have.oilBar ? this.oilP.bar : 0,
+        afr: have.afr ? this.lam.v * 14.7 : 0,        // lambda as a petrol air-fuel ratio (14.7 = lambda 1)
         // the tune's active map (MHD, read by car/main.js): 1 to 4 in Sport and Sport Plus while the reading is fresh, else 0
         tune: this.tune && (this.mode === 'sport' || this.mode === 'sportplus') && this.now() - this.tune.at < TUNE_FRESH_MS ? this.tune.map : 0,
         have: have,

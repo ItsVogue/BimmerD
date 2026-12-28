@@ -22,7 +22,7 @@ const T = {
     boostpk: { what: 'boostpk', cap: 'PEAK BOOST', color: 'c3', font: 'out_md' },
     oil: { what: 'oil', cap: 'OIL', color: 'c4' }, coolant: { what: 'coolant', cap: 'WATER', color: 'c1' },
     g: { what: 'g', cap: 'ACCEL G', color: 'c2', bar: true }, gpk: { what: 'gpk', cap: 'PEAK G', color: 'c2' },
-    sprint: { what: 'sprint', capWhat: 'sprint_t', color: 'c5' }, vmax: { what: 'vmax', cap: 'TOP SPEED', color: 'c3' },
+    sprint: { what: 'sprint', capWhat: 'sprint_t', color: 'c5' }, vmax: { what: 'vmax', capWhat: 'vmax_t', color: 'c3' },
     rpm: { what: 'rpm', cap: 'RPM', color: 'white' }, rpmpk: { what: 'rpmpk', cap: 'PEAK RPM', color: 'c5' },
 };
 const BESIDE = [
