@@ -4,12 +4,17 @@
  * for the themes.
  *
  * The car's signal service has neither, so they are asked for the way a diagnostic tester reads them.
- * IT NEVER CHANGES ANYTHING ON THE CAR. The file holds three requests, all ReadDataByIdentifier, and no way to
- * build a fourth:
+ * IT NEVER CHANGES ANYTHING ON THE CAR. The file holds five requests, all ReadDataByIdentifier, and no way to
+ * build a sixth:
  *
  *   22 44 36  ->  62 44 36 hi lo     oil pressure, absolute, 1 hPa a step          (I_DRUCK_OEL_IST_ABS)
  *   22 42 01  ->  62 42 01 hi lo     ambient pressure, 0.0390625 hPa a step        (IPUMG)
  *   22 58 89  ->  62 58 89 hi lo     lambda, 1/4096 a step, FFFF = no reading      (ILAG1)
+ *   22 4A 49  ->  62 4A 49 hi lo     ignition angle of cylinder 1, signed, 0.1 degree a step      (IZWZ1)
+ *   22 58 14  ->  62 58 14 hi lo     accelerator pedal, signed, 0.0122 % a step                   (FAHRPEDWINKEL_NORM)
+ *
+ * The last two are read only while poll(true) is called (the caller: engine speed 2500 and up) and are not shown:
+ * they are for the app's trace of hard pulls (car/main.js), to learn what MHD's anti-lag looks like.
  *
  * Both are what upstream's Live Data app reads on the G series' B38 / B48 / B58 engine computers (its catalog
  * DME8FF_R; ref/idrive7-apps/apps/live_data/useful.js: "Oil pressure" = 4436 - 4201). What is shown is the
@@ -34,8 +39,11 @@
  * Node 8: promises only, nothing newer than ES2017.
  */
 const DME = 0x12;
-const REQUESTS = { oil: Object.freeze([0x22, 0x44, 0x36]), ambient: Object.freeze([0x22, 0x42, 0x01]), lambda: Object.freeze([0x22, 0x58, 0x89]) };
-const ALLOWED = Object.freeze({ oil: '224436', ambient: '224201', lambda: '225889' });
+const REQUESTS = { oil: Object.freeze([0x22, 0x44, 0x36]), ambient: Object.freeze([0x22, 0x42, 0x01]), lambda: Object.freeze([0x22, 0x58, 0x89]),
+    ign: Object.freeze([0x22, 0x4A, 0x49]), pedal: Object.freeze([0x22, 0x58, 0x14]) };
+const ALLOWED = Object.freeze({ oil: '224436', ambient: '224201', lambda: '225889', ign: '224A49', pedal: '225814' });
+const CALM = ['oil', 'lambda'], HOT = ['ign', 'pedal', 'ign', 'oil', 'ign', 'pedal', 'ign', 'lambda'];
+const NAME = { oil: 'oil pressure', lambda: 'lambda', ign: 'ignition angle', pedal: 'pedal' };
 const PACE_MS = 450, AMBIENT_MS = 60000, BACKOFF_MS = 30000, REPLY_MS = 1500;
 const BAD_ENDS = 5, ODD_VALUES = 3;
 const IGNITION_ON = 7, DRIVING_READY = 10;
@@ -56,6 +64,8 @@ function allowedRequest(target, bytes) {
     if (text === ALLOWED.oil) return 'oil';
     if (text === ALLOWED.ambient) return 'ambient';
     if (text === ALLOWED.lambda) return 'lambda';
+    if (text === ALLOWED.ign) return 'ign';
+    if (text === ALLOWED.pedal) return 'pedal';
     throw new Error('live: request not allowed (' + text + ')');
 }
 
@@ -74,8 +84,8 @@ function Live(opts) {
     this.ambient = null;        // hPa, and when it was read
     this.ambientAt = null;
     this.bad = 0;
-    this.odd = { oil: 0, lambda: 0 };
-    this.dead = { oil: false, lambda: false };      // a reading this engine computer does not have
+    this.odd = { oil: 0, lambda: 0, ign: 0, pedal: 0 };
+    this.dead = { oil: false, lambda: false, ign: false, pedal: false };      // a reading this engine computer does not have
     this.turn = 0;
     this.said = false;
 }
@@ -87,7 +97,7 @@ Live.prototype._stop = function (why) {
 };
 
 /** One request, if it is time for one. -> Promise of { oilBar } or null. */
-Live.prototype.poll = function () {
+Live.prototype.poll = function (hot) {
     const t = this.now();
     if (this.off || this.busy || t < this.holdUntil) return Promise.resolve(null);
     if (this.lastAt !== null && t - this.lastAt < PACE_MS) return Promise.resolve(null);
@@ -97,13 +107,15 @@ Live.prototype.poll = function () {
     let which;
     if (!this.dead.oil && (this.ambient === null || t - this.ambientAt >= AMBIENT_MS)) which = 'ambient';
     else {
-        which = this.turn++ % 2 ? 'lambda' : 'oil';
-        if (this.dead[which]) which = which === 'oil' ? 'lambda' : 'oil';
+        // the next reading in turn that this engine computer has
+        const seq = hot ? HOT : CALM;
+        for (let i = 0; i < seq.length && !which; i++) { const w = seq[this.turn++ % seq.length]; if (!this.dead[w]) which = w; }
+        if (!which) return Promise.resolve(null);
     }
-    const kind = which === 'lambda' ? 'lambda' : 'oil';
+    const kind = which === 'ambient' ? 'oil' : which;
     const drop = (why) => {
         this.dead[kind] = true;
-        this.log.warn('engine readings: no ' + (kind === 'oil' ? 'oil pressure' : 'lambda') + ': ' + why);
+        this.log.warn('engine readings: no ' + NAME[kind] + ': ' + why);
         if (this.dead.oil && this.dead.lambda) this._stop('this engine computer has neither reading');
         return null;
     };
@@ -131,6 +143,12 @@ Live.prototype.poll = function () {
         this.bad = 0;
         const raw = r[3] * 256 + r[4];
         const odd = (what) => (++this.odd[kind] >= ODD_VALUES ? drop(what + ' is not a plausible value') : null);
+        if (which === 'ign' || which === 'pedal') {
+            const signed = raw > 32767 ? raw - 65536 : raw;
+            if (which === 'ign') { const deg = signed * 0.1; return deg < -60 || deg > 70 ? odd('ignition angle ' + deg.toFixed(1)) : { ignDeg: deg }; }
+            const pct = signed * 0.01220703;
+            return pct < -5 || pct > 130 ? odd('pedal ' + pct.toFixed(0) + ' %') : { pedal: Math.max(0, Math.min(100, pct)) };
+        }
         if (which === 'lambda') {
             if (raw === 0xFFFF) return null;            // no reading just now (engine off, sensor not ready)
             const lam = raw / 4096;
@@ -175,4 +193,28 @@ function fromDiag(diag) {
     };
 }
 
-module.exports = { Live: Live, fromDiag: fromDiag, DME: DME };
+/**
+ * The trace of hard pulls. feed(t, reading, snap) with every reading poll(true) gives; a line goes to say() when an
+ * ignition angle arrives while the pedal is at 50 % or more or the timing is behind top dead centre. At most `max`
+ * lines a run and `gapMs` apart. snap() -> { rpm, kmh, boostBar, lambda } (null for what is not known).
+ */
+function Pulls(say, max, gapMs) {
+    this.say = say; this.max = max || 80; this.gapMs = gapMs || 600;
+    this.n = 0; this.at = null; this.ign = null; this.ped = null;
+}
+Pulls.prototype.feed = function (t, r, snap) {
+    if (!r) return;
+    if (typeof r.pedal === 'number') this.ped = { v: r.pedal, at: t };
+    if (typeof r.ignDeg !== 'number') return;
+    const ign = r.ignDeg, ped = this.ped && t - this.ped.at < 2500 ? this.ped.v : null;
+    if (this.n >= this.max || (this.at !== null && t - this.at < this.gapMs)) return;
+    if (!(ign < 0 || (ped !== null && ped >= 50))) return;
+    let c = {};
+    try { c = snap() || {}; } catch (e) { c = {}; }
+    const num = (x, d) => (typeof x === 'number' && isFinite(x) ? x.toFixed(d) : '-');
+    this.n++; this.at = t;
+    this.say('pull rpm ' + num(c.rpm, 0) + ' kmh ' + num(c.kmh, 0) + ' boost ' + num(c.boostBar, 2) + ' ign ' + ign.toFixed(1)
+        + ' ped ' + num(ped, 0) + ' lam ' + num(c.lambda, 2) + (this.n === this.max ? ' (last line of this run)' : ''));
+};
+
+module.exports = { Live: Live, fromDiag: fromDiag, DME: DME, Pulls: Pulls };

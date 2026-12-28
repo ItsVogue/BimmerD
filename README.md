@@ -173,7 +173,8 @@ trouble on one theme, `C2-CIR-P2`:
 - "Oil pressure and AFR from the engine computer" (off until you switch it on; G series B38 / B48 / B58 petrol
   engines): in Sport and Sport Plus the tile that used to time 0-60 shows oil pressure and the top speed tile
   shows the air-fuel ratio (lambda x 14.7), each read about once a second with read-only identifiers. Left off,
-  those tiles show engine power and top speed. Not run on a car yet.
+  those tiles show engine power and top speed. With it on, hard pulls (2500 rpm and up) also write ignition
+  angle and pedal to the app's log, read the same way; nothing shows them. Not run on a car yet.
 - Fuel percentage assumes a 59 litre tank (BMW 3 Series G20).
 - Units "Auto" reads the car's own unit settings; until the car reports them it shows mph, °F and psi.
 - Clock "Auto" is 24-hour: the car's own 12 / 24 hour choice is not readable yet.

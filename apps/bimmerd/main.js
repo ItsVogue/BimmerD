@@ -153,6 +153,12 @@ function mhdCheck(ctx, car, app, log) {
     // Sport or Sport Plus, live.js reads oil pressure and lambda about once a second each (three read-only identifiers,
     // its own guards) for the tiles that used to show 0-60 and top speed. This timer sends nothing itself.
     let live = null, liveSaid = false;
+    // the pull trace (live.js Pulls): at 2500 rpm and up the ignition angle and the pedal are read too, and lines go to
+    // the app's log and the black box while the pedal is well down or the timing is pulled back. What MHD's anti-lag
+    // looks like on this car is to be learned from these lines; nothing on the cluster uses them yet.
+    const pulls = new liveJs.Pulls((m) => log.info(m));
+    const snap = () => ({ rpm: car.v.rpm, kmh: car.have.speedKmh ? car.v.speedKmh : null, boostBar: car.have.boostBar ? car._boostBar() : null,
+        lambda: car.lam && car.now() - car.lam.at < 5000 ? car.lam.v : null });
     const liveTick = () => {
         try {
             if (ctx.settings.get('engineLive') !== true) { car.oilP = null; car.lam = null; return; }
@@ -163,8 +169,9 @@ function mhdCheck(ctx, car, app, log) {
                 if (!live) live = new liveJs.Live({ send: liveJs.fromDiag(diag), log: log, vehicle: () => (typeof car.condition === 'number' ? car.condition : null) });
                 if (probe && probe.busy) return null;
                 diag.quiet = true;
-                return live.poll();
+                return live.poll(car.have.rpm === true && car.v.rpm >= 2500);
             }).then((r) => {
+                if (r) pulls.feed(Date.now(), r, snap);
                 if (r && r.oilBar !== undefined) car.oilP = { bar: r.oilBar, at: car.now() };
                 if (r && r.lambda !== undefined) car.lam = { v: r.lambda, at: car.now() };
             })
