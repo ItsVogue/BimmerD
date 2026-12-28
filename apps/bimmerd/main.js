@@ -99,6 +99,10 @@ function reportRow(ctx, box, app) {
 const WATCH_MS = 30000;
 function mhdCheck(ctx, car, app, log) {
     let probe = null, starting = null, diag = null, lastWatch = 0, warned = false;
+    // one request at a time on the line: `hold` keeps the engine readings back while the map watch has its turn (the
+    // transport turns a second request away while one is out, and three such ends would stop the watch)
+    let hold = false, lastSaid = '', wasOn = null;
+    let live = null, liveSaid = false;
     const seen = { text: 'Not checked yet', software: null };
     const say = (text) => { seen.text = text; app.note = { text: 'MHD check: ' + text, until: Date.now() + 120000 }; log.info('MHD check: ' + text); };
     const take = (r) => {
@@ -125,26 +129,35 @@ function mhdCheck(ctx, car, app, log) {
     };
     const run = () => {
         say('asking the engine computer...');
+        hold = true;
         return make().then((p) => { diag.quiet = false; return p.run(); }).then((r) => {
+            hold = false;
             say(r.message); take(r);
             try { if (ctx.dataDir) fs.writeFileSync(path.join(ctx.dataDir, 'mhd-check.json'), JSON.stringify({ at: new Date().toISOString(), result: r }, null, 1)); }
             catch (e) { log.warn('MHD check: not saved: ' + (e && e.message || e)); }
             return null;
-        }).catch((e) => { say('could not run (' + (e && e.message || e) + '). Nothing was read.'); return null; });
+        }).catch((e) => { hold = false; say('could not run (' + (e && e.message || e) + '). Nothing was read.'); return null; });
     };
     // the map watch: this timer sends nothing itself, it only asks mhd.js, which decides
     const tick = () => {
         try {
-            if (ctx.settings.get('mhdMap') !== true) { car.tune = null; return; }
+            const on = ctx.settings.get('mhdMap') === true;
+            if (on !== wasOn) { wasOn = on; log.info('MHD map watch: ' + (on ? 'on' : 'off')); }
+            if (!on) { car.tune = null; return; }
             if (app.paused || app.shown === null || (car.mode !== 'sport' && car.mode !== 'sportplus')) return;
             const now = Date.now();
-            if (now - lastWatch < WATCH_MS) return;
+            if (hold || now - lastWatch < WATCH_MS) return;
+            hold = true;                                    // the engine readings wait from here on
+            if (live && live.busy) { hold = false; setTimeout(tick, 300); return; }     // let the one that is out finish
             lastWatch = now;
             make().then((p) => { diag.quiet = true; return p.watch(); }).then((r) => {
-                diag.quiet = false;
+                diag.quiet = false; hold = false;
                 take(r);
                 if (r.step !== 'refused') seen.text = r.message;
-            }).catch((e) => { if (diag) diag.quiet = false; if (!warned) { warned = true; log.warn('MHD map: ' + (e && e.message || e)); } });
+                // every different ending once, so a log says why no map is shown
+                if (!r.ok && r.message !== lastSaid) { lastSaid = r.message; log.info('MHD map watch: ' + r.message); }
+                if (r.ok) lastSaid = '';
+            }).catch((e) => { hold = false; if (diag) diag.quiet = false; if (!warned) { warned = true; log.warn('MHD map: ' + (e && e.message || e)); } });
         } catch (e) { /* next tick */ }
     };
     const timer = setInterval(tick, 5000);
@@ -152,7 +165,6 @@ function mhdCheck(ctx, car, app, log) {
     // Settings > "Oil pressure from the engine computer" (off until the owner switches it on): while a theme is up in
     // Sport or Sport Plus, live.js reads oil pressure and lambda about once a second each (three read-only identifiers,
     // its own guards) for the tiles that used to show 0-60 and top speed. This timer sends nothing itself.
-    let live = null, liveSaid = false;
     // the pull trace (live.js Pulls): at 2500 rpm and up the ignition angle and the pedal are read too, and lines go to
     // the app's log and the black box while the pedal is well down or the timing is pulled back. What MHD's anti-lag
     // looks like on this car is to be learned from these lines; nothing on the cluster uses them yet.
@@ -164,10 +176,10 @@ function mhdCheck(ctx, car, app, log) {
             if (ctx.settings.get('engineLive') !== true) { car.oilP = null; car.lam = null; return; }
             if (app.paused || app.shown === null || (car.mode !== 'sport' && car.mode !== 'sportplus')) return;
             if (live && live.off) return;
-            if (probe && probe.busy) return;          // the MHD read has the line
+            if (hold || (probe && probe.busy)) return;          // the MHD read has the line
             make().then(() => {
                 if (!live) live = new liveJs.Live({ send: liveJs.fromDiag(diag), log: log, vehicle: () => (typeof car.condition === 'number' ? car.condition : null) });
-                if (probe && probe.busy) return null;
+                if (hold || (probe && probe.busy)) return null;
                 diag.quiet = true;
                 return live.poll(car.have.rpm === true && car.v.rpm >= 2500);
             }).then((r) => {
