@@ -170,6 +170,9 @@ trouble on one theme, `C2-CIR-P2`:
   (software 0800005D55) answered "map 1" while on map 1; whether the byte follows a map change is not confirmed.
   "MHD map in Sport modes" (off until you switch it on) repeats that read every 30 seconds while a theme is up
   in Sport or Sport Plus and shows the map on the theme. The automatic read has not run on a car yet.
+- "Oil pressure from the engine computer" (off until you switch it on; G series B38 / B48 / B58 petrol engines):
+  in Sport and Sport Plus the tile that used to time 0-60 shows oil pressure, read about once a second with two
+  read-only identifiers. Left off, that tile shows engine power. Not run on a car yet.
 - Fuel percentage assumes a 59 litre tank (BMW 3 Series G20).
 - Units "Auto" reads the car's own unit settings; until the car reports them it shows mph, °F and psi.
 - Clock "Auto" is 24-hour: the car's own 12 / 24 hour choice is not readable yet.

@@ -114,7 +114,7 @@ function build(e) {
     // the right-hand column: the journey in comfort, the run in sport, more of it in sport plus
     const column = (mask, ys, rows) => part(mask, () => {
         const made = rows.map((q, i) => ({ q: q, row: row(1420, ys[i], q[0](true, { us: true, f: true, psi: true })) }));
-        return (s, r, d) => made.forEach((m) => { m.row.label.set(m.q[0](r.us, r)); m.row.value.set(m.q[1](s, r, d)); });
+        return (s, r, d) => made.forEach((m) => { m.row.label.set(m.q[0](r.us, r, s)); m.row.value.set(m.q[1](s, r, d)); });
     });
     const f1 = (x) => x.toFixed(1), f2 = (x) => x.toFixed(2);
     const Q = {
@@ -123,7 +123,7 @@ function build(e) {
         range: [(us) => (us ? 'RANGE MI' : 'RANGE KM'), (s, r) => (r.has('rangeKm') ? parseInt(r.range, 10) : '--')],
         g: [() => 'ACCEL G', (s, r, d) => (k.lacks('g', s, d) ? '-.--' : f2(Math.abs(d.g)))],
         pk: [(us, r) => (r.psi ? 'PEAK PSI' : 'PEAK BAR'), (s, r, d) => (k.lacks('boostpk', s, d) ? (r.psi ? '--.-' : '-.--') : r.psi ? f1(d.boostPk * 14.5038) : f2(d.boostPk))],
-        sprint: [(us) => (us ? '0-60 S' : '0-100 S'), (s, r, d) => (d.running ? f1(d.live) : d.sprint === null ? '-.-' : f1(d.sprint))],
+        sprint: [(us, r, s) => (s ? k.print('sprint_t', s, r) : 'POWER HP'), (s, r, d) => k.print('sprint', s, r, d)],
         rpm: [() => 'MAX RPM', (s, r, d) => (k.lacks('rpmpk', s, d) ? '----' : Math.round(d.rpmPk / 10) * 10)],
         vmax: [(us) => (us ? 'MAX MPH' : 'MAX KM/H'), (s, r, d) => (k.lacks('vmax', s, d) ? '--' : Math.round(r.us ? d.vmax * 0.621371 : d.vmax))],
     };

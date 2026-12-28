@@ -72,6 +72,7 @@ function clockText(hh, mi, clock) {
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const STALE_MS = 2000;         // a reading the car has marked invalid for this long is shown as missing
+const OIL_FRESH_MS = 5000;     // the engine computer's oil pressure is shown this long after it was last read (car/main.js)
 const TUNE_FRESH_MS = 100000;  // the tune's map is shown this long after it was last read (three reads of the watch)
 /** An enum as it comes: a number, a number in a string, or a name. */
 function enumOf(v) {
@@ -160,6 +161,7 @@ function Car(log, opts) {
     this.gears = { box: null, sel: null, disp: null };      // the gear from each place a car has it: { stage, gear } or null
     this.program = null;
     this.mode = 'comfort'; this.fesWorks = false; this.mDrive = false;
+    this.oilP = null;          // { bar, at }: oil pressure read from the engine computer (car/main.js), null until then
     this.tune = null;          // { map: 1 to 4, at } once the tune's active map was read (car/main.js)
     this.clock = null;         // { ms: time of day, at: when we got it }
     this.condition = undefined; this.conditionKnown = null;
@@ -404,7 +406,8 @@ Car.prototype._real = function () {
     const ok = (k) => h[k] === true && !(bad[k] && now - bad[k] > STALE_MS);
     return { speedKmh: ok('speedKmh'), rpm: ok('rpm'), gear: this._gear() !== null, mode: h.mode === true,
         oilC: ok('oilC'), coolantC: ok('coolantC'), boostBar: ok('boostBar'), fuel: ok('fuelL'), rangeKm: ok('rangeKm'),
-        time: h.time === true, outsideC: ok('outsideC'), powerKw: ok('torqueNm') && ok('rpm') };
+        time: h.time === true, outsideC: ok('outsideC'), powerKw: ok('torqueNm') && ok('rpm'),
+        oilBar: !!this.oilP && now - this.oilP.at < OIL_FRESH_MS };
 };
 
 /** The state a theme draws: always whole numbers and strings a theme can show, whatever the car has sent so far.
@@ -423,6 +426,7 @@ Car.prototype.state = function (p) {
         oilC: have.oilC ? v.oilC : 0, coolantC: have.coolantC ? v.coolantC : 0, boostBar: have.boostBar ? this._boostBar() : 0,
         fuel: fuel, rangeKm: have.rangeKm ? v.rangeKm : 0, time: this._time(o.clock), outsideC: have.outsideC ? v.outsideC : 0,
         powerKw: have.powerKw ? v.torqueNm * v.rpm / 9549.3 : 0,
+        oilBar: have.oilBar ? this.oilP.bar : 0,
         // the tune's active map (MHD, read by car/main.js): 1 to 4 in Sport and Sport Plus while the reading is fresh, else 0
         tune: this.tune && (this.mode === 'sport' || this.mode === 'sportplus') && this.now() - this.tune.at < TUNE_FRESH_MS ? this.tune.map : 0,
         have: have,

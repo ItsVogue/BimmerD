@@ -663,8 +663,11 @@ const WHAT = {
     outside: (s, r) => r.deg(s.outsideC),
     g: (s, r, d) => (d.g < -0.005 ? '-' : '+') + Math.abs(d.g).toFixed(2),
     gpk: (s, r, d) => d.gPk.toFixed(2),
-    sprint: (s, r, d) => (d.running ? d.live.toFixed(1) : d.sprint === null ? '-.-' : d.sprint.toFixed(1)),
-    sprint_t: (s, r) => (r.us ? '0-60 MPH' : '0-100 KM/H'),
+    // the tile that used to time 0-60 (its name in the baked art is still 'sprint'): oil pressure where the engine
+    // computer is read for it (car/main.js, the owner's choice), else the engine's power, which every car sends
+    sprint: (s, r) => (has(s, 'oilBar') ? (r.psi ? String(Math.round(s.oilBar * 14.5038)) : s.oilBar.toFixed(1))
+        : has(s, 'powerKw') ? String(Math.round(Math.max(0, s.powerKw) * (r.us ? 1.34102 : 1))) : '---'),
+    sprint_t: (s, r) => (has(s, 'oilBar') ? (r.psi ? 'OIL PSI' : 'OIL BAR') : r.us ? 'POWER HP' : 'POWER KW'),
     vmax: (s, r, d) => String(Math.round(r.us ? d.vmax * 0.621371 : d.vmax)),
     rpmpk: (s, r, d) => String(Math.round(d.rpmPk / 10) * 10),
 };

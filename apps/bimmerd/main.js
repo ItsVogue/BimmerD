@@ -23,6 +23,7 @@ const Page = require('./page.js');
 
 const fs = require('fs');
 const { MhdProbe, fromDiag } = require('./mhd.js');
+const liveJs = require('./live.js');
 const { BlackBox } = require('./blackbox.js');
 
 // the project's report form (tools/package.py writes it into the repository: .github/ISSUE_TEMPLATE/report.yml)
@@ -148,6 +149,27 @@ function mhdCheck(ctx, car, app, log) {
     };
     const timer = setInterval(tick, 5000);
     if (timer.unref) timer.unref();
+    // Settings > "Oil pressure from the engine computer" (off until the owner switches it on): while a theme is up in
+    // Sport or Sport Plus, live.js reads it about once a second (two read-only identifiers, its own guards) for the
+    // tile that used to time 0-60. This timer sends nothing itself.
+    let live = null, liveSaid = false;
+    const liveTick = () => {
+        try {
+            if (ctx.settings.get('engineLive') !== true) { car.oilP = null; return; }
+            if (app.paused || app.shown === null || (car.mode !== 'sport' && car.mode !== 'sportplus')) return;
+            if (live && live.off) return;
+            if (probe && probe.busy) return;          // the MHD read has the line
+            make().then(() => {
+                if (!live) live = new liveJs.Live({ send: liveJs.fromDiag(diag), log: log, vehicle: () => (typeof car.condition === 'number' ? car.condition : null) });
+                if (probe && probe.busy) return null;
+                diag.quiet = true;
+                return live.poll();
+            }).then((r) => { if (r) car.oilP = { bar: r.oilBar, at: car.now() }; })
+                .catch((e) => { if (!liveSaid) { liveSaid = true; log.warn('engine readings: ' + (e && e.message || e)); } });
+        } catch (e) { /* next tick */ }
+    };
+    const liveTimer = setInterval(liveTick, 1000);
+    if (liveTimer.unref) liveTimer.unref();
     if (typeof ctx.settingsRow === 'function') {
         const cardSheet = require('./kit/sheet').cardSheet;
         const fresh = () => (car.tune && car.now() - car.tune.at < 120000 ? car.tune.map : 0);

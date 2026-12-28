@@ -291,6 +291,12 @@
       ]
     },
     {
+      "key": "engineLive",
+      "label": "Oil pressure from the engine computer (B38/B48/B58)",
+      "type": "bool",
+      "default": false
+    },
+    {
       "key": "mhdMap",
       "label": "MHD map in Sport modes (MHD-tuned cars)",
       "type": "bool",
