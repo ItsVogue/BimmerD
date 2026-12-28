@@ -12,7 +12,7 @@ const UNIT = k.CALM.dim.concat(1);       // units and captions: light enough to 
 const REDLINE = [1.00, 0.16, 0.14];
 
 function build(e) {
-    const light = k.mood(e, k.RACE_MODES), speed = e.channel(0), revs = k.sweep(e);
+    const light = k.mood(e, k.CALM_MODES), speed = e.channel(0), revs = k.sweep(e);
     const rp = k.revPoints(e);
     k.ground(e, light, 'redline_ground');
     k.bracket(e, { xv: 1800, xe: 1520, y0: 76, y1: 608, reach: 1130, val: revs, col: REDLINE, th: rp.th, band: 'hot' });

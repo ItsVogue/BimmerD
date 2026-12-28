@@ -12,7 +12,7 @@ const UNIT = k.CALM.dim.concat(1);       // units and captions: light enough to 
 const ICE = [0.55, 0.82, 1.00];
 
 function build(e) {
-    const light = k.mood(e, k.RACE_MODES), speed = k.sweep(e), revs = k.sweep(e);
+    const light = k.mood(e, k.CALM_MODES), speed = k.sweep(e), revs = k.sweep(e);
     const rp = k.revPoints(e);
     k.ground(e, light, 'hexcore_ground');
     k.bracket(e, { xv: 520, xe: 700, y0: 92, y1: 604, reach: 960, val: speed, col: ICE });

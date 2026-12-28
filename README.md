@@ -1,12 +1,21 @@
 # Bimmer'D
 
-17 instrument cluster themes for BMW iDrive 7 (MGU): M Sport, Vector, Hexcore, Converge, Redline, Paddock, Circuit, Livery, Pitwall, Apex, Meridian, Horizon, Strata, Vanta, Tourer, Retro, Nocturne.
-Drawn at the panel's full 1920x720, each showing more in Sport and more again in Sport Plus.
+**Custom instrument cluster themes for BMW iDrive 7.** 17 full-screen designs that replace the stock dials on
+the digital cluster, installed like any other app from the MGU Store. Free and open source.
 
-**Beta: this version has been tested on a PC simulator only and has not yet run on a car.** Try it
-parked first.
+![Bimmer'D themes](screenshots/hero.jpg)
 
-![M Sport](screenshots/mperf.jpg)
+| | |
+|---|---|
+| **What it is** | 17 cluster themes drawn at the panel's full 1920x720. Each shows more in Sport and more again in Sport Plus. |
+| **Which cars** | BMWs with iDrive 7 (the MGU head unit: G20 3 Series, G05 X5, G29 Z4 and others of those years) that are already unlocked and have the MGU Store. |
+| **How to install** | In the MGU Store add the source `ItsVogue/Bimmerd`, install Bimmer'D, open it parked and pick a theme. |
+| **If something goes wrong** | Settings > Send report shows a short code and a QR code that opens a filled-in report here. |
+
+The themes: M Sport, Vector, Hexcore, Converge, Redline, Paddock, Circuit, Livery, Pitwall, Apex, Meridian, Horizon, Strata, Vanta, Tourer, Retro, Nocturne.
+
+**Beta.** Early versions have run on one car (a 2021 M340i); each new version is checked on a PC simulator before
+it is published, not on a car. Try it parked first.
 
 ## What you need
 

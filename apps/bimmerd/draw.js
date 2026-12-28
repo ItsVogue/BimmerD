@@ -561,6 +561,9 @@ const RACE_MODES = {
     eco: { name: 'ECO PRO', accent: [0.14, 0.86, 0.58] },
 };
 
+/* The same for mood(): Sport Plus lights the ground with a faint neutral light, never with its red. */
+const CALM_MODES = Object.assign({}, RACE_MODES, { sportplus: Object.assign({}, RACE_MODES.sportplus, { glow: [0.30, 0.34, 0.42] }) });
+
 /* Traces of the last half minute. The picture is one row: R speed, G revs, B boost, A acceleration, each 0..1,
  * oldest at the left; u_shift slides it by one sample between two uploads so it does not step. */
 const SCOPE_FS = COMMON + [
@@ -893,11 +896,12 @@ const MOOD = { comfort: [0.55, 0], eco: [0.50, 0], sport: [0.95, 0.7], sportplus
 const scale3 = (c, f) => [c[0] * f, c[1] * f, c[2] * f];
 const toward = (c, w, f) => [c[0] + (w[0] - c[0]) * f, c[1] + (w[1] - c[1]) * f, c[2] + (w[2] - c[2]) * f];
 /** The ground's light as the drive mode's mood: the channel a theme gives ground(). Faint in Comfort, strong in
- *  Sport, stronger in Sport Plus; from Sport it swells with the revs from 3000 and goes red at the mode's red point.
+ *  Sport, stronger in Sport Plus; from Sport it swells with the revs from 3000. Its colour is the mode's accent, or
+ *  the mode's `glow` where a theme gives one (a ground that must never turn red: the user's rule, 2026-12-27).
  *  The light itself is baked into the ground (its alpha: bake.py ground()), so this is one value and no layer.
  *  show(s, red) at every update (red: the mode's red point in rpm); a message goes out only when the light changes. */
 function mood(e, pal, lights) {
-    const L = lights || MOOD, ch = e.channel(scale3(pal.comfort.accent, L.comfort[0]));
+    const L = lights || MOOD, ch = e.channel(scale3(pal.comfort.glow || pal.comfort.accent, L.comfort[0]));
     let cur = null, lit = -1, hot = false;
     ch.show = function (s, red) {
         const m = pal[s.mode] && L[s.mode] ? s.mode : cur;
@@ -905,9 +909,9 @@ function mood(e, pal, lights) {
         const first = cur === null, changed = m !== cur;
         cur = m;
         const have = has(s, 'rpm'), over = have && L[m][1] > 0 && s.rpm >= red;
-        const up = have ? clamp01((s.rpm - 3000) / 3800) : 0, f = over ? 1.7 : L[m][0] + L[m][1] * up * up;
+        const up = have ? clamp01((s.rpm - 3000) / 3800) : 0, f = over ? L[m][0] + L[m][1] + 0.2 : L[m][0] + L[m][1] * up * up;
         if (first || changed || over !== hot || Math.abs(f - lit) > 0.04) {
-            ch.to(scale3(over ? [1.00, 0.16, 0.12] : pal[m].accent, f), first ? 1 : changed ? 600 : over !== hot ? 90 : 160);
+            ch.to(scale3(pal[m].glow || pal[m].accent, f), first ? 1 : changed ? 600 : over !== hot ? 90 : 160);
             lit = f; hot = over;
         }
     };
@@ -1097,4 +1101,4 @@ module.exports = { COMMON: COMMON, MODES: MODES, WHITE: WHITE, DIM: DIM, FAINT: 
     revs: revs, sweep: sweep, glow: glow, bracket: bracket, inkAt: inkAt, decor: decor, pulse: pulse, blink: blink,
     ground: ground, plate: plate, tint: tint, ink: ink, arc: arc, needle: needle, bar: bar, dots: dots, card: card, at: at, reads: reads, modes: modes,
     has: has, lacks: lacks, print: print, windowFrame: windowFrame, parts: parts, GROUND_BLEND: GROUND_BLEND,
-    meridianChips: meridianChips, meridianLayouts: meridianLayouts, mood: mood, gearLamp: gearLamp, CALM: CALM, toward: toward };
+    meridianChips: meridianChips, meridianLayouts: meridianLayouts, mood: mood, gearLamp: gearLamp, CALM: CALM, CALM_MODES: CALM_MODES, toward: toward };

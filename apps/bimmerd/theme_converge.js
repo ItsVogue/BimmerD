@@ -12,7 +12,7 @@ const UNIT = k.CALM.dim.concat(1);       // units and captions: light enough to 
 const TEAL = [0.08, 0.86, 0.78], ORANGE = [1.00, 0.50, 0.10];
 
 function build(e) {
-    const light = k.mood(e, k.RACE_MODES), speed = k.sweep(e), revs = k.sweep(e);
+    const light = k.mood(e, k.CALM_MODES), speed = k.sweep(e), revs = k.sweep(e);
     const rp = k.revPoints(e);
     k.ground(e, light, 'converge_ground');
     k.bracket(e, { xv: 710, xe: 500, y0: 84, y1: 440, reach: 60, val: speed, col: TEAL });
