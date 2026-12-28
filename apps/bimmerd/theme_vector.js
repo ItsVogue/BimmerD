@@ -21,7 +21,7 @@ function build(e) {
     const unit = k.at(e, 'cap', 470, 432, 120, { color: k.DIM, text: 'MPH', spacing: 3, max: 5 });
     const gear = k.at(e, 'bc_xl', 1450, 330, 330, { color: k.WHITE, text: 'P', max: 2 });
     k.at(e, 'cap', 1450, 432, 200, { color: k.DIM, text: 'X1000 RPM', spacing: 3, max: 9 });
-    const mode = k.at(e, 'cap', 960, 122, 300, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10 });
+    const mode = k.at(e, 'cap', 960, 122, 340, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 18 });
     mode.tinted = true;
     const time = k.at(e, 'bc_lg', 960, 182, 260, { color: k.WHITE, text: '', max: 5 });
     const lv = k.levels(e);
@@ -35,7 +35,7 @@ function build(e) {
         revs.show(k.clamp01(s.rpm / 8000));
         rp.set(s.mode);
         num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); gear.set(r.text('gear')); time.set(r.text('time'));
-        setMode(s.mode);
+        setMode(s.mode, s.tune);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);
     };

@@ -19,12 +19,17 @@
  *   - Software first. The memory address only means "active map" on software 0800005C64 and 0800005D55. On any other
  *     software the same address holds something else, so request 2 is refused unless request 1 was answered in the
  *     SAME run and its answer names one of the two. Nothing is remembered between runs.
- *   - Only when asked. Nothing is sent unless run() is called (a button press). The file has no timer and no loop
- *     that sends. One run sends request 1 at most once and request 2 at most once. Nothing is ever sent again after
- *     a failure.
- *   - Standing still, ignition on. The car's state must be 7 (ignition on) or 10 (ready to drive / engine running)
- *     and the speed exactly 0, checked before each of the two requests. Unknown counts as no. (Engine speed is only
- *     written to the log: the check may run with the engine off or idling.)
+ *   - Only when asked. Nothing is sent unless run() (a button press) or watch() (the app's map watch, which the
+ *     owner switches on in Settings) is called. The file has no timer and no loop that sends. One run sends request 1
+ *     at most once and request 2 at most once. Nothing is ever sent again after a failure in the same run.
+ *   - Standing still, ignition on, for run(). The car's state must be 7 (ignition on) or 10 (ready to drive / engine
+ *     running) and the speed exactly 0, checked before each of the two requests. Unknown counts as no. (Engine speed
+ *     is only written to the log: the check may run with the engine off or idling.)
+ *   - watch(): the same two reads for a map shown while driving, so the speed is not looked at, the ignition still
+ *     is. Confirmed on a car on 2026-12-27 (software 0800005D55 answered the map read, three times, at idle). Its
+ *     own limits: no sooner than 20 s after the last run; the software is asked first and that answer is kept for
+ *     30 minutes at most and dropped when the ignition is seen off; software not recognised, or three runs in a row
+ *     that end badly, and watch() sends nothing more until a run() the owner starts ends well.
  *   - Spacing. A second run() while one is going gets the same answer object. A new run starts no sooner than 5 s
  *     after the last one ended. After the DME says "busy" or "conditions not correct" (7F xx 21 / 22), after no
  *     answer, or after the transport could not take the request, nothing is sent for 60 s.
@@ -81,6 +86,9 @@ const ID_LEN = 5;                         // class + id
 const REPLY_MS = 2000;                    // how long each answer may take
 const SPACING_MS = 5000;                  // between runs
 const BACKOFF_MS = 60000;                 // after busy / conditions not correct / no answer
+const WATCH_SPACING_MS = 20000;           // watch(): between runs
+const KNOWN_MS = 30 * 60000;              // watch(): how long a software answer is kept
+const WATCH_FAILS = 3;                    // watch(): this many bad ends in a row and it stops
 const IGNITION_ON = 7, DRIVING_READY = 10;
 const NEGATIVE = 0x7F, PENDING = 0x78, BUSY = 0x21, NOT_NOW = 0x22;
 
@@ -161,6 +169,8 @@ class MhdProbe {
             flight: null,           // its promise
             lastEnd: null,          // when the last run that sent something ended
             holdUntil: 0,           // nothing before this (the 60 s after busy / no answer)
+            known: null,            // watch(): { id, at } of the last recognised software answer
+            fails: 0, off: false,   // watch(): bad ends in a row; true: it sends nothing more
         };
         SECRET.set(this, self);
         Object.freeze(this.log);
@@ -176,20 +186,13 @@ class MhdProbe {
     }
 
     /** One check. Resolves with the result (see the top of the file); never rejects. */
-    run() {
-        const s = SECRET.get(this);
-        if (s.flight) return s.flight;
-        let p;
-        try { p = runOnce(this, s); } catch (e) { p = Promise.resolve(result('refused', 'The check could not start. Nothing was sent.')); this.log.error('mhd: ' + String(e && e.message || e)); }
-        const done = (r) => { if (s.flight === p2) s.flight = null; return r; };
-        const p2 = p.then(done, (e) => {
-            this.log.error('mhd: ' + String(e && e.message || e));
-            return done(result('refused', 'The check stopped on an error. Nothing more was sent.'));
-        });
-        s.flight = p2;
-        // (a run that ended before this line, e.g. a refusal, has not cleared flight: p2 is still pending here, so it will)
-        return p2;
-    }
+    run() { return start(this, false); }
+
+    /** The map watch: the same check with the speed not looked at (see the top of the file). Never rejects. */
+    watch() { return start(this, true); }
+
+    /** true once watch() has stopped itself (software not recognised, or three bad ends in a row). */
+    get watchOff() { return SECRET.get(this).off; }
 
     /**
      * The only way anything leaves: one of the two requests, each at most once in a run, the map read only after this
@@ -203,22 +206,38 @@ class MhdProbe {
         if (run.sent[which]) throw new Error('mhd: already asked in this run');
         if (which === 'map' && run.softwareKnown !== true) throw new Error('mhd: the map is not read before the software is recognised');
         if (which === 'software' && run.sent.map) throw new Error('mhd: already asked in this run');
-        const why = notNow(s);
+        const why = notNow(s, run.auto);
         if (why) throw new Error('mhd: ' + why);
         run.sent[which] = true;
         const out = REQUESTS[which].slice();            // a fresh copy: the transport cannot change ours
         if (allowedRequest(DME, out) !== which) throw new Error('mhd: request not allowed');
-        this.log.info('mhd: asking the DME ' + hexOf(out));
+        if (!run.auto) this.log.info('mhd: asking the DME ' + hexOf(out));
         return Promise.resolve().then(() => s.send(DME, out, REPLY_MS));
     }
 }
 
-/** why nothing may be sent right now (plain words), or null */
-function notNow(s) {
+function start(probe, auto) {
+    const s = SECRET.get(probe);
+    if (s.flight) return s.flight;
+    let p;
+    try { p = runOnce(probe, s, auto); } catch (e) { p = Promise.resolve(result('refused', 'The check could not start. Nothing was sent.')); probe.log.error('mhd: ' + String(e && e.message || e)); }
+    const done = (r) => { if (s.flight === p2) s.flight = null; return r; };
+    const p2 = p.then(done, (e) => {
+        probe.log.error('mhd: ' + String(e && e.message || e));
+        return done(result('refused', 'The check stopped on an error. Nothing more was sent.'));
+    });
+    s.flight = p2;
+    // (a run that ended before this line, e.g. a refusal, has not cleared flight: p2 is still pending here, so it will)
+    return p2;
+}
+
+/** why nothing may be sent right now (plain words), or null; moving: the speed is not looked at (watch()) */
+function notNow(s, moving) {
     let v, speed;
     try { v = s.vehicle(); speed = s.speedKmh(); } catch (e) { return 'The car\'s state could not be read. Nothing was sent.'; }
     if (typeof v !== 'number' || v !== v) return 'The car has not said whether the ignition is on. Nothing was sent.';
-    if (v !== IGNITION_ON && v !== DRIVING_READY) return 'Switch the ignition on first. Nothing was sent.';
+    if (v !== IGNITION_ON && v !== DRIVING_READY) { s.known = null; return 'Switch the ignition on first. Nothing was sent.'; }
+    if (moving) return null;
     if (typeof speed !== 'number' || speed !== speed) return 'The car\'s speed is not known. Nothing was sent.';
     if (speed !== 0) return 'Stop the car first. Nothing was sent.';
     return null;
@@ -230,30 +249,56 @@ function refusal(reply, sid) {
     return reply[2] === PENDING ? { pending: true } : { nrc: reply[2] };
 }
 
-function runOnce(probe, s) {
+function runOnce(probe, s, auto) {
     const log = probe.log;
     const t = s.now();
     if (t < s.holdUntil) {
         return Promise.resolve(result('refused', 'The engine computer was busy or did not answer. Try again in ' + Math.ceil((s.holdUntil - t) / 1000) + ' seconds. Nothing was sent.'));
     }
-    if (s.lastEnd !== null && t - s.lastEnd < SPACING_MS) {
+    if (auto && s.off) return Promise.resolve(result('refused', 'The map watch has stopped. Run the check in Settings. Nothing was sent.'));
+    if (s.lastEnd !== null && t - s.lastEnd < (auto ? WATCH_SPACING_MS : SPACING_MS)) {
         return Promise.resolve(result('refused', 'Wait a few seconds between checks. Nothing was sent.'));
     }
-    const why = notNow(s);
+    const why = notNow(s, auto);
     if (why) return Promise.resolve(result('refused', why));
 
-    const run = { sent: { software: false, map: false }, softwareKnown: null };
+    const run = { sent: { software: false, map: false }, softwareKnown: null, auto: !!auto };
     s.run = run;
     let rpm = null;
     try { rpm = s.rpm(); } catch (e) { rpm = null; }
-    log.info('mhd: check started (car state ' + s.vehicle() + ', speed 0, engine speed ' + (typeof rpm === 'number' ? Math.round(rpm) : 'not known') + ')');
+    if (!auto) log.info('mhd: check started (car state ' + s.vehicle() + ', speed 0, engine speed ' + (typeof rpm === 'number' ? Math.round(rpm) : 'not known') + ')');
 
     const part = {};
     const end = (r) => {
         s.run = null;
         s.lastEnd = s.now();
-        log.info('mhd: ' + r.step + ' - ' + r.message + (r.raw.f101 ? ' [' + r.raw.f101 + ']' : '') + (r.raw.mem ? ' [' + r.raw.mem + ']' : ''));
+        const line = 'mhd: ' + r.step + ' - ' + r.message + (r.raw.f101 ? ' [' + r.raw.f101 + ']' : '') + (r.raw.mem ? ' [' + r.raw.mem + ']' : '');
+        if (!auto) {
+            log.info(line);
+            if (r.ok) { s.fails = 0; s.off = false; }
+        } else if (r.ok) s.fails = 0;
+        else {
+            // the watch says nothing while it works: only its bad ends are written down
+            s.fails++;
+            if (r.softwareKnown === false || s.fails >= WATCH_FAILS) s.off = true;
+            log.warn(line + (s.off ? ' (map watch stopped)' : ''));
+        }
         return r;
+    };
+    /** request 2 and its end; id: the recognised software */
+    const readMap = (id) => {
+        const again = notNow(s, auto);
+        if (again) return end(result('map', 'Engine software ' + id + ' recognised. ' + again.replace('Nothing was sent.', 'The map was not read.'), part));
+        return ask('map', 'map read').then((m) => {
+            if (m.raw) part.mem = m.raw;
+            if (m.fail) return end(result('map', 'Engine software ' + id + ' recognised. ' + m.fail, part));
+            const v = m.reply;
+            if (v.length !== 2 || v[0] !== 0x63 || v[1] > HIGHEST_MAP) {
+                return end(result('map', 'Engine software ' + id + ' recognised. Unexpected reply to the map read (' + m.raw + '), so no map is shown.', part));
+            }
+            part.map = v[1] + 1;
+            return end(result('done', 'Engine software ' + id + ' recognised. Map read answered: map ' + part.map + '.', part));
+        });
     };
     const hold = () => { s.holdUntil = s.now() + BACKOFF_MS; };
     /** one request and what came of it: { reply } or { fail: message } (back-off already set where it applies) */
@@ -287,6 +332,12 @@ function runOnce(probe, s) {
         });
     };
 
+    // the watch: a software answer of this ignition, not older than KNOWN_MS, stands in for request 1
+    if (auto && s.known && t - s.known.at < KNOWN_MS) {
+        run.softwareKnown = true;
+        part.software = [s.known.id]; part.softwareKnown = true;
+        return Promise.resolve().then(() => readMap(s.known.id));
+    }
     return ask('software', 'software question').then((a) => {
         if (a.raw) part.f101 = a.raw;
         if (a.fail) return end(result('software', a.fail, part));
@@ -299,21 +350,12 @@ function runOnce(probe, s) {
         part.softwareKnown = sw.known;
         run.softwareKnown = sw.known;
         if (!sw.known) {
+            s.known = null;
             return end(result('software', 'Software not recognised: ' + (sw.ids.length ? sw.ids.join(', ') : 'none found') + '. The map was not read.', part));
         }
         const id = KNOWN_SOFTWARE.filter((k) => sw.ids.indexOf(k) >= 0)[0];
-        const again = notNow(s);
-        if (again) return end(result('map', 'Engine software ' + id + ' recognised. ' + again.replace('Nothing was sent.', 'The map was not read.'), part));
-        return ask('map', 'map read').then((m) => {
-            if (m.raw) part.mem = m.raw;
-            if (m.fail) return end(result('map', 'Engine software ' + id + ' recognised. ' + m.fail, part));
-            const v = m.reply;
-            if (v.length !== 2 || v[0] !== 0x63 || v[1] > HIGHEST_MAP) {
-                return end(result('map', 'Engine software ' + id + ' recognised. Unexpected reply to the map read (' + m.raw + '), so no map is shown.', part));
-            }
-            part.map = v[1] + 1;
-            return end(result('done', 'Engine software ' + id + ' recognised. Map read answered: map ' + part.map + '.', part));
-        });
+        s.known = { id: id, at: s.now() };
+        return readMap(id);
     });
 }
 

@@ -88,12 +88,14 @@ function build(e) {
         const gear = text(P.gearFont || 'lg', P.gear[0], P.gear[1], P.gearFont ? 360 : 160, { color: GEAR, text: 'P', max: 2 });
         const time = text('sm', P.time[0], P.time[1], 160, { color: LOW, text: '', align: P.time[2], max: 6 });
         const range = text('sm', P.range[0], P.range[1], 200, { color: LOW, text: '', align: P.range[2], max: 9 });
+        const tune = text('cap', P.time[0], P.time[1] + 28, 160, { color: LOW, text: '', align: P.time[2], spacing: 2, max: 5 });
         let low = -1;
         return (s, r) => {
             gear.set(r.text('gear'));
             speed.set(r.text('speed'));
             unit.set(r.unit);
             time.set(r.text('time'));
+            tune.set(s.tune ? 'MAP ' + s.tune : '');
             range.set(r.range);
             const l = r.has('fuel') && s.fuel < 0.12 ? 1 : 0;
             if (l !== low) { low = l; range.color(l ? AMBER : LOW); }

@@ -291,8 +291,8 @@
       ]
     },
     {
-      "key": "mhdCheck",
-      "label": "MHD map check (parked, ignition on)",
+      "key": "mhdMap",
+      "label": "MHD map in Sport modes (MHD-tuned cars)",
       "type": "bool",
       "default": false
     }

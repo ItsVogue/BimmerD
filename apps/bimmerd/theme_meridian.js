@@ -205,13 +205,13 @@ function build(e) {
     at('sm', L.x, L.y + 204, 120, { color: FAINT, text: 'FUEL', spacing: 3, max: 4 });
     at('sm', R.x, R.y + 204, 120, { color: FAINT, text: 'OIL', spacing: 3, max: 4 });
 
-    const mode = at('sm', 960, 192, 320, { color: MODES.comfort.accent.concat(1), text: MODES.comfort.name, spacing: 7, max: 10 });
+    const mode = at('sm', 960, 192, 440, { color: MODES.comfort.accent.concat(1), text: MODES.comfort.name, spacing: 7, max: 18 });
 
     // between the dials: tiles, more of them in sport and sport plus
     const lv = k.levels(e), der = k.derive();
     k.tiles(e, 'meridian', lv, k.RACE);
 
-    let lastMode = 'comfort', tick = 0, warnFuel = -1, warnOil = -1;
+    let lastMode = 'comfort', lastTune = 0, tick = 0, warnFuel = -1, warnOil = -1;
     return function update(s) {
         const us = s.units !== 'metric';
         if ((us ? 'us' : 'metric') !== units) {
@@ -228,10 +228,10 @@ function build(e) {
         fuel.to(r.has('fuel') ? clamp01(s.fuel) : 0, 800);
         oil.to(r.has('oilC') ? clamp01((s.oilC - 50) / 100) : 0, 800);
         gear.set(r.text('gear'));
-        if (s.mode !== lastMode && MODES[s.mode]) {
-            lastMode = s.mode;
+        if ((s.mode !== lastMode || (s.tune || 0) !== lastTune) && MODES[s.mode]) {
+            lastMode = s.mode; lastTune = s.tune || 0;
             accent.to(MODES[s.mode].accent, 600);       // the whole cluster's light turns together
-            mode.set(MODES[s.mode].name);
+            mode.set(MODES[s.mode].name + (s.tune ? '  MAP ' + s.tune : ''));
             mode.color(MODES[s.mode].accent.concat(1));
         }
         lv.set(k.levelOf(s.mode));

@@ -40,12 +40,13 @@ const BESIDE = [
         // the usual layout and the one beside the map: what must never be missing, then the tiles
         const lv = k.levels(e), lvT = k.levels(e), mv = k.levels(e), mvT = k.levels(e);
         const layout = k.meridianLayouts([lv, lvT], [mv, mvT]);
-        let now = 'comfort';
+        let now = 'comfort', tuneNo = 0;
+        const named = () => k.MODES[now].name + (tuneNo ? '  MAP ' + tuneNo : '');
         // the drive mode's name, in a layout that comes and goes
         const modeName = (cx, cy) => {
-            const lab = k.at(e, 'cap', cx, cy, 320, { color: k.MODES[now].accent.concat(1), text: k.MODES[now].name, spacing: 6, max: 10 });
-            let last = now;
-            return function () { if (now !== last) { last = now; lab.set(k.MODES[now].name); lab.color(k.MODES[now].accent.concat(1)); } };
+            const lab = k.at(e, 'cap', cx, cy, 320, { color: k.MODES[now].accent.concat(1), text: named(), spacing: 6, max: 18 });
+            let last = now, lastMap = tuneNo;
+            return function () { if (now !== last || tuneNo !== lastMap) { last = now; lastMap = tuneNo; lab.set(named()); lab.color(k.MODES[now].accent.concat(1)); } };
         };
 
         lv.part('012', (show) => {
@@ -81,6 +82,7 @@ const BESIDE = [
         return function update(s) {
             const r = k.reads(s), d = der(s), on = !!(s.bmw && s.bmw.map);
             if (k.MODES[s.mode]) now = s.mode;
+            tuneNo = s.tune || 0;
             revs.to(k.clamp01(s.rpm / 8000), 70);
         rp.set(s.mode);
             speed.to(k.clamp01(r.speed / r.top), 70);

@@ -23,6 +23,7 @@ function build(e) {
     const speed = k.at(e, 'bc_lg', 960, CY + 74, 200, { color: k.WHITE, text: '0', max: 3 });
     const unit = k.at(e, 'cap', 960, CY + 124, 120, { color: k.DIM, text: 'MPH', spacing: 2, max: 5 });
     const mode = k.at(e, 'cap', 960, 602, 300, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10 });
+    const tune = k.tune(e, 'cap', 960, 574, 300);
     mode.tinted = true;
     const setMode = k.modes(accent, mode, k.RACE_MODES), der = k.derive();
     return function update(s) {
@@ -32,7 +33,7 @@ function build(e) {
         gear.set(r.text('gear'));
         speed.set(r.text('speed'));
         unit.set(r.unit.toUpperCase());
-        setMode(s.mode);
+        setMode(s.mode); tune(s);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);
     };

@@ -18,6 +18,7 @@ function build(e) {
     k.tiles(e, 'pitwall', lv, k.RACE);
     const scope = k.scope(e, { x: 622, y: 238, w: 1236, h: 206, c1: k.RACE.c1, every: 100, glow: 1 });
     const mode = k.at(e, 'cap', 1838, 220, 260, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10, align: 'right' });
+    const tune = k.tune(e, 'cap', 1838, 248, 260, { align: 'right' });
     mode.tinted = true;
     const setMode = k.modes(accent, mode, k.RACE_MODES), der = k.derive();
     let tick = 0;
@@ -25,7 +26,7 @@ function build(e) {
         const r = k.reads(s), d = der(s), level = k.levelOf(s.mode);
         rv.set(s.rpm, s.mode);
         flare.show(s.gear);
-        setMode(s.mode);
+        setMode(s.mode); tune(s);
         lv.set(level);
         // a trace whose reading is missing is not drawn: a flat line along the bottom would read as zero
         const on = [r.has('speedKmh'), r.has('rpm'), r.has('boostBar'), r.has('speedKmh')];

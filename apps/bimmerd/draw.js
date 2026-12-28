@@ -443,13 +443,26 @@ function reads(s) {
 /** Follows the drive mode: turns the accent channel and, if given, a label. Returns fn(mode). */
 function modes(accent, label, palette) {
     const pal = palette || MODES;
-    let last = null;
-    return function (mode) {
-        if (mode === last || !pal[mode]) return;
-        const first = last === null;
-        last = mode;
-        accent.to(pal[mode].accent, first ? 1 : 600);
-        if (label) { label.set(pal[mode].name || MODES[mode].name); if (label.tinted) label.color(pal[mode].accent.concat(1)); }
+    let last = null, lastTune = 0;
+    // tune: the tune's map (state.tune) for a theme that writes it after the mode's name; left out, the name alone
+    return function (mode, tune) {
+        const n = tune > 0 && tune < 10 ? tune : 0;
+        if ((mode === last && n === lastTune) || !pal[mode]) return;
+        const first = last === null, turned = mode !== last;
+        last = mode; lastTune = n;
+        if (turned) accent.to(pal[mode].accent, first ? 1 : 600);
+        if (label) { label.set((pal[mode].name || MODES[mode].name) + (n ? '  MAP ' + n : '')); if (label.tinted) label.color(pal[mode].accent.concat(1)); }
+    };
+}
+
+/** The tune's active map ("MAP 2"): a small calm caption, there only while state.tune says one (Sport and Sport
+ *  Plus on a car whose owner switched the MHD map watch on). Returns fn(state). */
+function tune(e, font, cx, cy, w, o) {
+    const lab = at(e, font, cx, cy, w, Object.assign({ color: CALM.dim.concat(1), text: '', spacing: 6, max: 5 }, o));
+    let last = 0;
+    return function (s) {
+        const n = s.tune > 0 && s.tune < 10 ? s.tune : 0;
+        if (n !== last) { last = n; lab.set(n ? 'MAP ' + n : ''); }
     };
 }
 
@@ -1096,7 +1109,7 @@ function meridianLayouts(usual, withMap) {
     };
 }
 
-module.exports = { COMMON: COMMON, MODES: MODES, WHITE: WHITE, DIM: DIM, FAINT: FAINT, clamp01: clamp01, rad: rad,
+module.exports = { tune: tune, COMMON: COMMON, MODES: MODES, WHITE: WHITE, DIM: DIM, FAINT: FAINT, clamp01: clamp01, rad: rad,
     RACE: RACE, RACE_MODES: RACE_MODES, HOT: HOT, AMBER: AMBER, RED: RED, GREEN: GREEN, levelOf: levelOf, derive: derive, levels: levels, tiles: tiles, band: band, revPoints: revPoints, revBand: revBand, lamps: lamps, scope: scope,
     revs: revs, sweep: sweep, glow: glow, bracket: bracket, inkAt: inkAt, decor: decor, pulse: pulse, blink: blink,
     ground: ground, plate: plate, tint: tint, ink: ink, arc: arc, needle: needle, bar: bar, dots: dots, card: card, at: at, reads: reads, modes: modes,

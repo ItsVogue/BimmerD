@@ -87,19 +87,28 @@ function reportRow(ctx, box, app) {
 }
 
 /**
- * The MHD check: the Settings row "MHD map check" switched on asks the engine computer, once, which software it runs
- * and (on the two known softwares only) which MHD map is active: two reads, nothing written, car standing still with
- * the ignition on (mhd.js has every guard). Nothing diagnostic is even set up until the row is first switched on.
- * The answer is the page's status line for two minutes and is kept in mhd-check.json beside the app's settings.
+ * MHD (mhd.js has every guard; two reads, nothing is ever written to the car):
+ *   - Settings > "MHD map check" (a row of our own, where the kit draws the settings): a card that shows the last
+ *     answer where it was asked for, and a "Check now" button. Car standing still, ignition on.
+ *   - Settings > "MHD map in Sport modes" (off until the owner switches it on): while a theme is up in Sport or
+ *     Sport Plus the active map is read every WATCH_MS and handed to the themes as state.tune. A reading older
+ *     than three reads is no longer shown (car.js state()).
+ * Nothing diagnostic is set up until one of the two is first used. The last check is kept in mhd-check.json.
  */
+const WATCH_MS = 30000;
 function mhdCheck(ctx, car, app, log) {
-    let probe = null, starting = null;
-    const say = (text) => { app.note = { text: 'MHD check: ' + text, until: Date.now() + 120000 }; log.info('MHD check: ' + text); };
+    let probe = null, starting = null, diag = null, lastWatch = 0, warned = false;
+    const seen = { text: 'Not checked yet', software: null };
+    const say = (text) => { seen.text = text; app.note = { text: 'MHD check: ' + text, until: Date.now() + 120000 }; log.info('MHD check: ' + text); };
+    const take = (r) => {
+        if (r.softwareKnown && r.software.length) seen.software = r.software[r.software.length - 1];
+        if (r.ok) { if (!car.tune || car.tune.map !== r.map) log.info('MHD map: ' + r.map); car.tune = { map: r.map, at: car.now() }; }
+    };
     const make = () => {
         if (probe) return Promise.resolve(probe);
         if (starting) return starting;
         const Diag = require('./kit/diag').Diag;
-        const diag = new Diag(ctx.signals, log);
+        diag = new Diag(ctx.signals, log);
         starting = Promise.resolve(diag.init()).then(() => {
             if (diag.error) throw new Error(diag.error);
             probe = new MhdProbe({
@@ -115,21 +124,48 @@ function mhdCheck(ctx, car, app, log) {
     };
     const run = () => {
         say('asking the engine computer...');
-        make().then((p) => p.run()).then((r) => {
-            say(r.message);
+        return make().then((p) => { diag.quiet = false; return p.run(); }).then((r) => {
+            say(r.message); take(r);
             try { if (ctx.dataDir) fs.writeFileSync(path.join(ctx.dataDir, 'mhd-check.json'), JSON.stringify({ at: new Date().toISOString(), result: r }, null, 1)); }
             catch (e) { log.warn('MHD check: not saved: ' + (e && e.message || e)); }
-        }).catch((e) => say('could not run (' + (e && e.message || e) + '). Nothing was read.'));
+            return null;
+        }).catch((e) => { say('could not run (' + (e && e.message || e) + '). Nothing was read.'); return null; });
     };
-    ctx.settings.onChange(() => {
+    // the map watch: this timer sends nothing itself, it only asks mhd.js, which decides
+    const tick = () => {
         try {
-            if (ctx.settings.get('mhdCheck') !== true) return;
-            ctx.settings.set('mhdCheck', false, 'app');        // a button, not a state: it never stays on, and never runs at start
-            run();
-        } catch (e) { log.warn('MHD check: ' + (e && e.message || e)); }
-    });
-    // left on by an app that stopped mid-press: off, without running
-    try { if (ctx.settings.get('mhdCheck') === true) ctx.settings.set('mhdCheck', false, 'app'); } catch (e) { /* stays */ }
+            if (ctx.settings.get('mhdMap') !== true) { car.tune = null; return; }
+            if (app.paused || app.shown === null || (car.mode !== 'sport' && car.mode !== 'sportplus')) return;
+            const now = Date.now();
+            if (now - lastWatch < WATCH_MS) return;
+            lastWatch = now;
+            make().then((p) => { diag.quiet = true; return p.watch(); }).then((r) => {
+                diag.quiet = false;
+                take(r);
+                if (r.step !== 'refused') seen.text = r.message;
+            }).catch((e) => { if (diag) diag.quiet = false; if (!warned) { warned = true; log.warn('MHD map: ' + (e && e.message || e)); } });
+        } catch (e) { /* next tick */ }
+    };
+    const timer = setInterval(tick, 5000);
+    if (timer.unref) timer.unref();
+    if (typeof ctx.settingsRow === 'function') {
+        const cardSheet = require('./kit/sheet').cardSheet;
+        const fresh = () => (car.tune && car.now() - car.tune.at < 120000 ? car.tune.map : 0);
+        ctx.settingsRow({
+            label: 'MHD map check',
+            value: () => (fresh() ? 'Map ' + fresh() : 'Open'),
+            open: () => cardSheet({
+                title: 'MHD map check',
+                heading: 'MHD map check',
+                subtitle: () => seen.text,
+                rows: () => [['Active map', fresh() ? String(fresh()) : '--'], ['Engine software', seen.software || '--'],
+                    ['In Sport modes', ctx.settings.get('mhdMap') === true ? 'Shown' : 'Off']],
+                note: 'Park with the ignition on, then press Check now. Read only: nothing is written to the car.',
+                actions: [{ label: 'Check now', primary: true, run: run }],
+            }),
+        });
+    }
+    return { run: run, tick: tick };
 }
 
 const DEFAULT_SOCKET = '/dev/shm/cluster-render/render.sock';
@@ -172,7 +208,7 @@ function boot(ctx) {
         // the head unit closing the app: the theme comes down while the connection can still carry it
         try { if (ctx.app && ctx.app.on) ctx.app.on('shutdown', () => { try { app.stop(); } catch (e) { /* closing anyway */ } }); } catch (e) { /* no such event here */ }
         process.on('exit', () => { try { app.stop(); } catch (e) { /* exiting anyway */ } });
-        try { mhdCheck(ctx, car, app, log); } catch (e) { log.warn('MHD check not available: ' + (e && e.message || e)); }
+        try { app.mhd = mhdCheck(ctx, car, app, log); } catch (e) { log.warn('MHD check not available: ' + (e && e.message || e)); }
         try { if (box) reportRow(ctx, box, app); } catch (e) { ctx.log.warn('report row: ' + (e && e.message || e)); }
         running = app;
         return app;

@@ -165,10 +165,11 @@ trouble on one theme, `C2-CIR-P2`:
 - Version 0.1.0 ran on one car (2021 M340i): themes drew, the gear did not show and the cluster restarted
   after many theme changes. Versions since then are the answer to that and have not been on a car yet.
 - Readings come from the car's signal service; a reading the car does not provide shows dashes.
-- "MHD map check" in Settings (MHD-tuned cars): one press asks the engine computer, once, for its software
-  version and, on two known software versions only, one byte said to hold the active map. Two reads, nothing
-  written, only with the ignition on and the car standing. It is there to find out whether the map can be
-  shown; no theme shows a map yet.
+- MHD-tuned cars: "MHD map check" in Settings asks the engine computer for its software version and, on two
+  known software versions only, one byte holding the active map. Two reads, nothing written. One car
+  (software 0800005D55) answered "map 1" while on map 1; whether the byte follows a map change is not confirmed.
+  "MHD map in Sport modes" (off until you switch it on) repeats that read every 30 seconds while a theme is up
+  in Sport or Sport Plus and shows the map on the theme. The automatic read has not run on a car yet.
 - Fuel percentage assumes a 59 litre tank (BMW 3 Series G20).
 - Units "Auto" reads the car's own unit settings; until the car reports them it shows mph, °F and psi.
 - Clock "Auto" is 24-hour: the car's own 12 / 24 hour choice is not readable yet.

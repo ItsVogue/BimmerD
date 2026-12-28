@@ -109,7 +109,7 @@ function build(e) {
     text('orb_sm', 130, 560, 80, { text: 'FUEL', spacing: 2, align: 'left', max: 5 });
     const tank = k.bar(e, { x: 210, y: 552, w: 300, h: 16, val: fuel, accent: accent, segs: 12, gap: 4, warn: 0.12, track: 0.55, show: fuelShow });
     const range = text('orb_sm', 530, 560, 160, { text: '', align: 'left', max: 10, to: () => [424, 560] });
-    const mode = text('orb_sm', 1370, 560, 240, { text: 'COMFORT', spacing: 4, align: 'right', max: 10, to: () => [552, 462] });
+    const mode = text('orb_sm', 1370, 560, 400, { text: 'COMFORT', spacing: 4, align: 'right', max: 18, to: () => [552, 462] });
 
     // the right-hand column: the journey in comfort, the run in sport, more of it in sport plus
     const column = (mask, ys, rows) => part(mask, () => {
@@ -175,8 +175,8 @@ function build(e) {
         accent.to(now, last === null ? 1 : 600);
         last = m;
         groups.forEach((g) => paint(g, vis, vis, 1));
-        mode.set(k.MODES[m].name);
     };
+    let named = '';
     return function update(s) {
         const r = k.reads(s), d = der(s);
         revs.to(k.clamp01(s.rpm / 8000), 70);
@@ -185,6 +185,8 @@ function build(e) {
         fuel.to(k.clamp01(s.fuel), 800);
         gear.set(r.text('gear'));
         setMode(s.mode);
+        const name = k.MODES[s.mode] ? k.MODES[s.mode].name + (s.tune ? '  MAP ' + s.tune : '') : named;
+        if (name !== named) { named = name; mode.set(name); }
         const want = k.levelOf(s.mode) + (s.bmw && s.bmw.map ? 3 : 0);
         if (want !== state) go(want);
         if (pending && Date.now() >= pending) {

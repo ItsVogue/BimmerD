@@ -32,7 +32,7 @@ function build(e) {
     const gear = k.at(e, 'out_l', R.x, R.y - 6, 230, { color: k.WHITE, text: 'P', max: 2 });
     k.at(e, 'cap', R.x, R.y + 62, 160, { color: k.DIM, text: 'X1000 RPM', spacing: 2, max: 9 });
     const time = k.at(e, 'out_lg', 960, 208, 260, { color: k.WHITE, text: '', max: 5 });
-    const mode = k.at(e, 'cap', 960, 262, 300, { color: WARM.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10 });
+    const mode = k.at(e, 'cap', 960, 262, 340, { color: WARM.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 18 });
     mode.tinted = true;
     const lv = k.levels(e);
     k.tiles(e, 'tourer', lv, k.RACE);
@@ -45,7 +45,7 @@ function build(e) {
         revs.to(k.clamp01(s.rpm / 8000), 70);
         rp.set(s.mode);
         num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); gear.set(r.text('gear')); time.set(r.text('time'));
-        setMode(s.mode);
+        setMode(s.mode, s.tune);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);
     };

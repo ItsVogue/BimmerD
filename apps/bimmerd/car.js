@@ -72,6 +72,7 @@ function clockText(hh, mi, clock) {
 
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const STALE_MS = 2000;         // a reading the car has marked invalid for this long is shown as missing
+const TUNE_FRESH_MS = 100000;  // the tune's map is shown this long after it was last read (three reads of the watch)
 /** An enum as it comes: a number, a number in a string, or a name. */
 function enumOf(v) {
     if (typeof v === 'string') { const t = v.trim(); return /^\d+$/.test(t) ? Number(t) : t.toUpperCase(); }
@@ -159,6 +160,7 @@ function Car(log, opts) {
     this.gears = { box: null, sel: null, disp: null };      // the gear from each place a car has it: { stage, gear } or null
     this.program = null;
     this.mode = 'comfort'; this.fesWorks = false; this.mDrive = false;
+    this.tune = null;          // { map: 1 to 4, at } once the tune's active map was read (car/main.js)
     this.clock = null;         // { ms: time of day, at: when we got it }
     this.condition = undefined; this.conditionKnown = null;
     this.carUnits = { units: null, temp: null, pressure: null };     // what the car is set to show, once it says
@@ -421,6 +423,8 @@ Car.prototype.state = function (p) {
         oilC: have.oilC ? v.oilC : 0, coolantC: have.coolantC ? v.coolantC : 0, boostBar: have.boostBar ? this._boostBar() : 0,
         fuel: fuel, rangeKm: have.rangeKm ? v.rangeKm : 0, time: this._time(o.clock), outsideC: have.outsideC ? v.outsideC : 0,
         powerKw: have.powerKw ? v.torqueNm * v.rpm / 9549.3 : 0,
+        // the tune's active map (MHD, read by car/main.js): 1 to 4 in Sport and Sport Plus while the reading is fresh, else 0
+        tune: this.tune && (this.mode === 'sport' || this.mode === 'sportplus') && this.now() - this.tune.at < TUNE_FRESH_MS ? this.tune.map : 0,
         have: have,
     };
 };

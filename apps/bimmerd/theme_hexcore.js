@@ -20,6 +20,7 @@ function build(e) {
     const scale = k.inkAt(e, 'hexcore_mph');
     k.inkAt(e, 'hexcore_tach');
     const mode = k.at(e, 'cap_l', 960, 126, 360, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 8, max: 10 });
+    const tune = k.tune(e, 'cap_l', 960, 164, 360);
     mode.tinted = true;
     // the speed is the one thing to read first; the gear stands under it
     const num = k.at(e, 'bc_xxl', 960, 270, 420, { color: k.WHITE, text: '0', max: 3 });
@@ -38,7 +39,7 @@ function build(e) {
         rp.set(s.mode);
         light.show(s, rp.red());
         num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); lamp(r.text('gear'), s); time.set(r.text('time'));
-        setMode(s.mode);
+        setMode(s.mode); tune(s);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);
     };

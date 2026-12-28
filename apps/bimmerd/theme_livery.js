@@ -16,14 +16,14 @@ function build(e) {
     ['livery_rev_a', 'livery_rev_b'].forEach((n) => k.revBand(e, n, rv.val, rv.rp, { off: 0.20, peak: rv.peak, flash: rv.flash, glow: 1.3 }));
     const lv = k.levels(e);
     k.tiles(e, 'livery', lv, k.RACE);
-    const mode = k.at(e, 'cap', 372, 468, 260, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10 });
+    const mode = k.at(e, 'cap', 372, 468, 340, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 18 });
     mode.tinted = true;
     const setMode = k.modes(accent, mode, k.RACE_MODES), der = k.derive();
     return function update(s) {
         const r = k.reads(s), d = der(s);
         rv.set(s.rpm, s.mode);
         flare.show(s.gear);
-        setMode(s.mode);
+        setMode(s.mode, s.tune);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);
     };

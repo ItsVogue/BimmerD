@@ -17,14 +17,14 @@ function build(e) {
     const lv = k.levels(e);
     k.tiles(e, 'apex', lv, k.RACE);
     lv.part('12', (show) => { k.lamps(e, 'apex_leds', rv.shift, show, rv.flash); });
-    const mode = k.at(e, 'cap', 960, 616, 300, { color: k.MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10 });
+    const mode = k.at(e, 'cap', 960, 616, 340, { color: k.MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 18 });
     mode.tinted = true;
     const setMode = k.modes(accent, mode), der = k.derive();
     return function update(s) {
         const r = k.reads(s), d = der(s);
         rv.set(s.rpm, s.mode);
         flare.show(s.gear);
-        setMode(s.mode);
+        setMode(s.mode, s.tune);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);
     };
