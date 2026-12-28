@@ -1,104 +1,84 @@
 'use strict';
 /**
- * M Sport: the three colours of a works car on carbon, Alcantara and brushed metal. Two wings of leaning rev
- * segments close on the middle, where the shift lamps sit over the drive mode's name; under them a metal-framed
- * binnacle holds the gear, three leaning stripes and the speed, and stitched pads of readings lean away each
- * side. Comfort shows six wide pads, Sport ten with the shift lamps, Sport Plus twelve. The lamp bar's housing is
- * there in every mode; its lamps light from Sport. The wings sweep once when the theme comes up, keep a marker at
- * the last peak and beat red at the mode's red point; the binnacle's light flares when the gear changes.
- * Static art: tools/bake.py mperf_art(). Plain Node 8.
+ * M Sport (third design): calm readings, loud instruments. A rev wedge runs across the top and rises toward the red
+ * line (green, amber from the mode's shift point, red at its red point; it beats red there), with the shift lamps
+ * over its low end from Sport. The speed stands large in the middle on a pool of the drive mode's light, the gear
+ * beside it behind the three stripes, flashing at every change. The readings sit in quiet panes each side, four in
+ * Comfort, six in Sport, twelve in Sport Plus: no outlines, colour only as a tick and a bar.
+ * The mode changes the whole picture, not only the count: its light is faint in Comfort, strong in Sport, and in
+ * Sport and Sport Plus it swells with the revs and goes red at the red point. That light is the ground's own
+ * (baked, turned by one value): it costs no layer.
+ * Static art: tools/bake.py mperf_art(). Plain Node 8. (Earlier designs: old/mperf_v1.js, old/mperf_v2.js.)
  */
 const k = require('./draw.js');
 
-// light blue, dark blue, red; amber for what runs hot; silver for the metal
-const PAL = { white: [0.95, 0.96, 0.98], dim: [0.50, 0.54, 0.60], c1: [0.42, 0.76, 0.94], c2: [0.11, 0.25, 0.58], c3: [0.88, 0.13, 0.17], c4: [1.00, 0.66, 0.10], c5: [0.74, 0.77, 0.83],
-    black: [0.02, 0.02, 0.03], top: [0.086, 0.089, 0.097], bottom: [0.024, 0.025, 0.028] };
+// light blue, dark blue, red; amber for what runs hot; silver for what only counts down
+const PAL = { white: [0.96, 0.97, 0.99], dim: [0.62, 0.66, 0.72], c1: [0.42, 0.76, 0.94], c2: [0.13, 0.30, 0.72], c3: [0.92, 0.16, 0.20], c4: [1.00, 0.66, 0.10], c5: [0.78, 0.81, 0.86],
+    black: [0.02, 0.02, 0.03], top: [0.066, 0.070, 0.082], bottom: [0.034, 0.037, 0.046] };
+// accent: the mode's colour (its name, the gear from Sport); light: how strong the ground's light is at rest, and
+// how much the revs add to it
 const MODES = {
-    comfort: { name: 'COMFORT', accent: [0.42, 0.76, 0.94] },
-    sport: { name: 'SPORT', accent: [0.25, 0.48, 1.00] },
-    sportplus: { name: 'SPORT PLUS', accent: [0.96, 0.15, 0.19] },
-    eco: { name: 'ECO PRO', accent: [0.14, 0.86, 0.58] },
+    comfort: { name: 'COMFORT', accent: [0.42, 0.76, 0.94], light: 0.55, revs: 0 },
+    sport: { name: 'SPORT', accent: [0.25, 0.48, 1.00], light: 0.95, revs: 0.7 },
+    sportplus: { name: 'SPORT PLUS', accent: [0.96, 0.15, 0.19], light: 1.15, revs: 0.9 },
+    eco: { name: 'ECO PRO', accent: [0.14, 0.86, 0.58], light: 0.50, revs: 0 },
 };
-
-/* The ground seen through carbon cloth: the baked soft light (as kit.js PICT_FS), times a small tile of the
- * weave read a texel a pixel and repeated. Two texture reads a pixel, nothing else. */
-const CLOTH_FS = k.COMMON + [
-    'uniform sampler2D u_tex;',
-    'uniform sampler2D u_weave;',
-    'uniform vec3 u_accent;',
-    'uniform vec2 u_covers;',
-    'uniform float u_gain;',
-    'uniform vec3 u_cell;',        // the tile's size in px, how strongly the weave shows
-    'void main(){',
-    '  vec2 p=v_uv*u_size;',
-    '  vec4 t=texture2D(u_tex,p/u_covers);',
-    '  float w=texture2D(u_weave,fract(p/u_cell.xy)).r;',
-    '  gl_FragColor=vec4(dither((t.rgb+u_accent*t.a)*u_gain*(1.0-0.5*u_cell.z+u_cell.z*w*2.0)),1.0);',
-    '}',
-].join('\n');
-
-function cloth(e, accent) {
-    const pic = e.art.pictures.mperf_ground, wv = e.art.pictures.mperf_weave;
-    const ref = e.effect({ x: 0, y: 0, w: 1920, h: 644, z: 0, fs: CLOTH_FS, blend: k.GROUND_BLEND, uniforms: { u_covers: pic.covers, u_gain: 1 / pic.gain, u_cell: [wv.w, wv.h, 0.8] } });
-    e.cr.bind(ref, 'u_tex', e.picture('mperf_ground'));
-    e.cr.bind(ref, 'u_weave', e.picture('mperf_weave'));
-    accent.link(ref, 'u_accent');
-    return ref;
-}
-
-/* The shift lamps, from a baked band as kit.js REV_FS reads one, but each lamp has a hot core: the picture's G is
- * how deep in the lamp a pixel is, and a lit lamp runs from its colour at the rim to nearly white there. B is a
- * wide halo round the lit lamps. One texture read a pixel. */
-const LAMP_FS = k.COMMON + [
-    'uniform sampler2D u_tex;',
-    'uniform float u_val;',
-    'uniform vec2 u_th;',
-    'uniform vec3 u_seg;',         // lamps, how bright an unlit lamp is, the halo's strength
-    'uniform float u_a;',
-    'uniform float u_flash;',      // 0: none; 0.5 .. 1: red, dim to bright
-    'uniform vec4 u_uv;',          // the part of the picture this layer shows (kit.js parts())
-    'void main(){',
-    '  vec4 m=texture2D(u_tex,u_uv.xy+v_uv*u_uv.zw);',
-    '  float t=m.r;',
-    '  vec3 col=mix(mix(vec3(0.20,0.95,0.38),vec3(1.0,0.70,0.08),step(u_th.x,t)),vec3(1.0,0.14,0.10),step(u_th.y,t));',
-    '  float on=clamp((u_val-t)*u_seg.x+0.5,0.0,1.0);',
-    '  float rd=clamp(u_flash*2.0,0.0,1.0),br=mix(1.0,0.42+0.58*clamp(u_flash*2.0-1.0,0.0,1.0),rd);',
-    '  vec3 hot=mix(col,vec3(1.0,0.14,0.10),rd);',
-    '  vec3 lit=mix(hot,vec3(1.0,0.98,0.92),0.82*m.g*m.g)*br;',
-    '  vec3 seg=mix(col*u_seg.y*(0.5+0.5*m.g),lit,on);',
-    '  float g=min(m.b*u_seg.z,1.0)*on*br;',
-    '  float a=m.a+(1.0-m.a)*g;',
-    '  gl_FragColor=vec4(dither((seg*m.a+hot*(1.0-m.a)*g)/max(a,0.0001)),a*u_a);',
-    '}',
-].join('\n');
-
-function lamps(e, val, show, flash) {
-    const p = e.art.pictures.mperf_leds;
-    return k.parts(p).map((q) => {
-        const ref = e.effect({ x: q.x, y: q.y, w: q.w, h: q.h, z: 4, fs: LAMP_FS, uniforms: { u_seg: [p.n, 0.10, 1.0], u_th: [0.34, 0.67], u_uv: q.uv } });
-        e.cr.bind(ref, 'u_tex', e.picture('mperf_leds'));
-        val.link(ref, 'u_val'); show.link(ref, 'u_a'); flash.link(ref, 'u_flash');
-        return ref;
-    })[0];
-}
+const HOT = [1.00, 0.16, 0.12];
+const mul = (c, f) => [c[0] * f, c[1] * f, c[2] * f];
+const toward = (c, w, f) => [c[0] + (w[0] - c[0]) * f, c[1] + (w[1] - c[1]) * f, c[2] + (w[2] - c[2]) * f];
 
 function build(e) {
-    const accent = e.channel(MODES.comfort.accent), rv = k.revs(e), flare = k.pulse(e, 0.30);
-    cloth(e, accent);
-    k.decor(e, 'mperf_nums', [0.62, 0.66, 0.72], 0.95, 3);
-    k.glow(e, 'mperf_glow', { row: 'gear', col: accent, show: flare, z: 5 });
-    ['mperf_rev_l', 'mperf_rev_r'].forEach((n) => k.revBand(e, n, rv.val, rv.rp, { off: 0.30, peak: rv.peak, flash: rv.flash, glow: 1.3 }));
+    const rv = k.revs(e), gen = e.gen;
+    // the ground's light: the mode's colour times its strength (one value; the display does the fading)
+    const light = e.channel(mul(MODES.comfort.accent, MODES.comfort.light));
+    k.ground(e, light, 'mperf_ground');
+    k.decor(e, 'mperf_nums', [0.74, 0.77, 0.82], 1, 3);
+    k.revBand(e, 'mperf_rev', rv.val, rv.rp, { off: 0.20, peak: rv.peak, flash: rv.flash, glow: 1.5 });
     const lv = k.levels(e);
     k.tiles(e, 'mperf', lv, PAL);
-    lv.part('12', (show) => { lamps(e, rv.shift, show, rv.flash); });
-    const mode = k.at(e, 'cap', 960, 199, 300, { color: MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10 });
-    mode.tinted = true;
-    const setMode = k.modes(accent, mode, MODES), der = k.derive();
+    lv.part('12', (show) => { k.lamps(e, 'mperf_leds', rv.shift, show, rv.flash); });
+    // the speed and the gear stand on one line: the gear's smaller letters are set lower by half the difference
+    const num = k.at(e, 'bc_xxl', 800, 412, 400, { color: k.WHITE, text: '0', max: 3 });
+    const gear = k.at(e, 'bc_xl', 1238, 446, 200, { color: k.WHITE, text: 'P', max: 2 });
+    const unit = k.at(e, 'cap_l', 800, 540, 200, { color: PAL.dim.concat(1), text: 'MPH', spacing: 5, max: 5 });
+    const mode = k.at(e, 'cap_l', 960, 606, 420, { color: MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 9, max: 10 });
+    const der = k.derive();
+    let cur = null, lit = -1, hot = false, shown = null, ink = null, flashing = 0;
+    // the gear's colour: white in Comfort, the mode's own (lightened, to stay readable) from Sport
+    const gearInk = (m) => (k.levelOf(m) ? toward(MODES[m].accent, PAL.white, 0.45) : PAL.white).concat(1);
+    function setMode(m) {
+        if (m === cur || !MODES[m]) return;
+        cur = m; lit = -1;
+        mode.set(MODES[m].name); mode.color(toward(MODES[m].accent, PAL.white, 0.15).concat(1));
+        ink = gearInk(m);
+        if (!flashing) gear.color(ink);
+    }
     return function update(s) {
-        const r = k.reads(s), d = der(s);
+        const r = k.reads(s), d = der(s), first = cur === null;
         rv.set(s.rpm, s.mode);
-        flare.show(s.gear);
         setMode(s.mode);
+        num.set(r.text('speed')); unit.set(r.unit.toUpperCase());
+        // a gear change: the gear goes white-hot for a moment
+        const g = r.text('gear');
+        if (g !== shown) {
+            gear.set(g);
+            if (shown !== null && k.has(s, 'gear')) {
+                const mine = ++flashing;
+                gear.color([1, 0.98, 0.90, 1]);
+                setTimeout(() => { try { if (e.gen === gen && flashing === mine) { flashing = 0; gear.color(ink); } } catch (err) { e.log('gear flash: ' + err.message); } }, 220);
+            }
+            shown = g;
+        }
+        // the ground's light: the mode's own, swelling with the revs from 3000 and red at the red point
+        const M = MODES[cur];
+        if (M) {
+            const have = k.has(s, 'rpm'), over = have && M.revs > 0 && s.rpm >= rv.rp.red();
+            const up = have ? k.clamp01((s.rpm - 3000) / 3800) : 0, f = over ? 1.7 : M.light + M.revs * up * up;
+            if (first || lit < 0 || over !== hot || Math.abs(f - lit) > 0.04) {
+                light.to(mul(over ? HOT : M.accent, f), first ? 1 : lit < 0 ? 600 : over !== hot ? 90 : 160);
+                lit = f; hot = over;
+            }
+        }
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);
     };

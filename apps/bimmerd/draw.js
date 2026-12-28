@@ -550,6 +550,8 @@ const REV_FS = COMMON + [
 ].join('\n');
 const RACE = { white: [0.95, 0.96, 0.98], dim: [0.42, 0.46, 0.52], c1: [0.16, 0.74, 1.00], c2: [0.22, 0.92, 0.42], c3: [1.00, 0.80, 0.08], c4: [1.00, 0.48, 0.10], c5: [1.00, 0.20, 0.18],
     black: [0.02, 0.02, 0.03], top: [0.052, 0.058, 0.072], bottom: [0.022, 0.025, 0.032] };
+/* the race palette for quiet panes (tiles.py style 'clean'): titles light enough to read at a glance, bodies a little lighter */
+const CALM = Object.assign({}, RACE, { dim: [0.62, 0.66, 0.72], top: [0.066, 0.070, 0.082], bottom: [0.034, 0.037, 0.046] });
 const AMBER = [1.00, 0.70, 0.08], RED = [1.00, 0.14, 0.10], GREEN = [0.20, 0.95, 0.38], HOT = [1.00, 0.97, 0.90];
 /* the race themes' drive mode colours: further apart than the road themes', so a mode is told at a glance */
 const RACE_MODES = {
@@ -667,6 +669,8 @@ function print(what, s, r, d) { return lacks(what, s, d) ? DASH[what](r) : WHAT[
 function bare(what) { const t = DASH[what] ? DASH[what]({}) : ''; return /^-+$/.test(t) ? t.length : 0; }
 const BARS = {
     boost: (s) => clamp01(s.boostBar / 1.4), fuel: (s) => clamp01(s.fuel), g: (s, r, d) => clamp01(Math.abs(d.g) / 0.8), rpm: (s) => clamp01(s.rpm / 8000),
+    // temperatures: cold at the left, the warning's point (WARN) at about four fifths
+    oil: (s) => clamp01((s.oilC - 40) / 110), coolant: (s) => clamp01((s.coolantC - 40) / 90),
 };
 const WARN = {
     fuel: (s) => (s.fuel < 0.12 ? AMBER : null), coolant: (s) => (s.coolantC > 112 ? RED : null), oil: (s) => (s.oilC > 128 ? RED : null),
@@ -735,7 +739,7 @@ function tiles(e, id, lv, pal, o) {
                 lab: at(e, L.font, L.x, L.y, L.w, { align: L.align, color: pal[L.color].concat(1), max: L.max || 10, spacing: L.sp || 0, z: z + 10, dash: bare(L.what) }) }));
             const bars = t.bars.filter((B) => B.m === mask).map((B) => {
                 const ch = e.channel(0), col = e.channel(pal[B.color]);
-                bar(e, { x: B.x, y: B.y, w: B.w, h: B.h, val: ch, accent: col, z: z + 2, show: show });
+                bar(e, { x: B.x, y: B.y, w: B.w, h: B.h, val: ch, accent: col, z: z + 2, show: show, segs: B.segs, gap: B.gap, track: B.track });
                 return { what: B.what, ch: ch, col: col, base: pal[B.color] };
             });
             let tick = 0;
@@ -882,6 +886,53 @@ function pulse(e, rest, ms) {
     let last = null;
     ch.show = function (v) { if (v !== last) { if (last !== null) ch.run(1, rest || 0, ms || 520); last = v; } };
     return ch;
+}
+
+/* How strong the ground's light is in each drive mode at rest, and how much the revs add to it (mood()). */
+const MOOD = { comfort: [0.55, 0], eco: [0.50, 0], sport: [0.95, 0.7], sportplus: [1.15, 0.9] };
+const scale3 = (c, f) => [c[0] * f, c[1] * f, c[2] * f];
+const toward = (c, w, f) => [c[0] + (w[0] - c[0]) * f, c[1] + (w[1] - c[1]) * f, c[2] + (w[2] - c[2]) * f];
+/** The ground's light as the drive mode's mood: the channel a theme gives ground(). Faint in Comfort, strong in
+ *  Sport, stronger in Sport Plus; from Sport it swells with the revs from 3000 and goes red at the mode's red point.
+ *  The light itself is baked into the ground (its alpha: bake.py ground()), so this is one value and no layer.
+ *  show(s, red) at every update (red: the mode's red point in rpm); a message goes out only when the light changes. */
+function mood(e, pal, lights) {
+    const L = lights || MOOD, ch = e.channel(scale3(pal.comfort.accent, L.comfort[0]));
+    let cur = null, lit = -1, hot = false;
+    ch.show = function (s, red) {
+        const m = pal[s.mode] && L[s.mode] ? s.mode : cur;
+        if (!m) return;
+        const first = cur === null, changed = m !== cur;
+        cur = m;
+        const have = has(s, 'rpm'), over = have && L[m][1] > 0 && s.rpm >= red;
+        const up = have ? clamp01((s.rpm - 3000) / 3800) : 0, f = over ? 1.7 : L[m][0] + L[m][1] * up * up;
+        if (first || changed || over !== hot || Math.abs(f - lit) > 0.04) {
+            ch.to(scale3(over ? [1.00, 0.16, 0.12] : pal[m].accent, f), first ? 1 : changed ? 600 : over !== hot ? 90 : 160);
+            lit = f; hot = over;
+        }
+    };
+    return ch;
+}
+/** The gear's label made a lamp: white in Comfort, the mode's colour (lightened, to stay readable) from Sport, and
+ *  white-hot for a moment at every change of gear. Returns show(text, s). */
+function gearLamp(e, label, pal) {
+    const gen = e.gen;
+    let mode = null, shown = null, ink = WHITE, flashing = 0;
+    return function (text, s) {
+        if (s.mode !== mode && pal[s.mode]) {
+            mode = s.mode;
+            ink = levelOf(mode) ? toward(pal[mode].accent, WHITE, 0.45).concat(1) : WHITE;
+            if (!flashing) label.color(ink);
+        }
+        if (text === shown) return;
+        label.set(text);
+        if (shown !== null && has(s, 'gear')) {
+            const mine = ++flashing;
+            label.color([1, 0.98, 0.90, 1]);
+            setTimeout(() => { try { if (e.gen === gen && flashing === mine) { flashing = 0; label.color(ink); } } catch (err) { e.log('gear lamp: ' + err.message); } }, 220);
+        }
+        shown = text;
+    };
 }
 
 /** A scope of live traces over x, y, w, h. Returns { push(speed, revs, boost, g) each 0..1, on: the traces' channel }. */
@@ -1046,4 +1097,4 @@ module.exports = { COMMON: COMMON, MODES: MODES, WHITE: WHITE, DIM: DIM, FAINT: 
     revs: revs, sweep: sweep, glow: glow, bracket: bracket, inkAt: inkAt, decor: decor, pulse: pulse, blink: blink,
     ground: ground, plate: plate, tint: tint, ink: ink, arc: arc, needle: needle, bar: bar, dots: dots, card: card, at: at, reads: reads, modes: modes,
     has: has, lacks: lacks, print: print, windowFrame: windowFrame, parts: parts, GROUND_BLEND: GROUND_BLEND,
-    meridianChips: meridianChips, meridianLayouts: meridianLayouts };
+    meridianChips: meridianChips, meridianLayouts: meridianLayouts, mood: mood, gearLamp: gearLamp, CALM: CALM, toward: toward };

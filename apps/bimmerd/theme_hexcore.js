@@ -7,25 +7,28 @@
  */
 const k = require('./draw.js');
 
+const UNIT = k.CALM.dim.concat(1);       // units and captions: light enough to read at a glance
+
 const ICE = [0.55, 0.82, 1.00];
 
 function build(e) {
-    const accent = e.channel(k.RACE_MODES.comfort.accent), speed = k.sweep(e), revs = k.sweep(e);
+    const light = k.mood(e, k.RACE_MODES), speed = k.sweep(e), revs = k.sweep(e);
     const rp = k.revPoints(e);
-    k.ground(e, accent, 'hexcore_ground');
+    k.ground(e, light, 'hexcore_ground');
     k.bracket(e, { xv: 520, xe: 700, y0: 92, y1: 604, reach: 960, val: speed, col: ICE });
     k.bracket(e, { xv: 1400, xe: 1220, y0: 92, y1: 604, reach: 960, val: revs, col: ICE, th: rp.th, band: 'ramp' });
     const scale = k.inkAt(e, 'hexcore_mph');
     k.inkAt(e, 'hexcore_tach');
-    const mode = k.at(e, 'cap', 960, 128, 300, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 10 });
+    const mode = k.at(e, 'cap_l', 960, 126, 360, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 8, max: 10 });
     mode.tinted = true;
-    const gear = k.at(e, 'bc_xxl', 960, 288, 420, { color: k.WHITE, text: 'P', max: 2 });
-    const num = k.at(e, 'bc_lg', 960, 470, 260, { color: k.WHITE, text: '0', max: 3 });
-    const unit = k.at(e, 'cap', 960, 528, 120, { color: k.DIM, text: 'MPH', spacing: 3, max: 5 });
-    const time = k.at(e, 'cap', 960, 572, 160, { color: k.DIM, text: '', spacing: 3, max: 5 });
+    // the speed is the one thing to read first; the gear stands under it
+    const num = k.at(e, 'bc_xxl', 960, 270, 420, { color: k.WHITE, text: '0', max: 3 });
+    const gear = k.at(e, 'bc_xl', 960, 478, 260, { color: k.WHITE, text: 'P', max: 2 });
+    const unit = k.at(e, 'cap_l', 960, 386, 160, { color: UNIT, text: 'MPH', spacing: 4, max: 5 });
+    const time = k.at(e, 'cap_l', 960, 574, 160, { color: UNIT, text: '', spacing: 3, max: 5 });
     const lv = k.levels(e);
-    k.tiles(e, 'hexcore', lv, k.RACE);
-    const setMode = k.modes(accent, mode, k.RACE_MODES), der = k.derive();
+    k.tiles(e, 'hexcore', lv, k.CALM);
+    const setMode = k.modes({ to: function () {} }, mode, k.RACE_MODES), der = k.derive(), lamp = k.gearLamp(e, gear, k.RACE_MODES);
     let units = 'us';
     return function update(s) {
         const r = k.reads(s), d = der(s);
@@ -33,7 +36,8 @@ function build(e) {
         speed.show(k.clamp01(r.speed / r.top));
         revs.show(k.clamp01(s.rpm / 8000));
         rp.set(s.mode);
-        num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); gear.set(r.text('gear')); time.set(r.text('time'));
+        light.show(s, rp.red());
+        num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); lamp(r.text('gear'), s); time.set(r.text('time'));
         setMode(s.mode);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);
