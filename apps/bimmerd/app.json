@@ -2,7 +2,7 @@
   "id": "bimmerd",
   "title": "Bimmer'D",
   "description": "Instrument cluster themes drawn at the display's full sharpness, each showing more in Sport and more again in Sport Plus. Needs cluster-render 0.8.11 or newer.",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "vendor": "custom",
   "loggingId": "BMRD",
   "autostart": true,
@@ -39,7 +39,7 @@
     },
     "de.bmw.body.Light": {
       "IndicatorSteeringColumn": "s",
-      "_optional": "the trip button held: the theme steps aside for BMW's service menu"
+      "_optional": "the stalk is only watched, to learn which value is the trip button"
     },
     "de.bmw.infotainment.vehicle.Vehicle": {
       "statusNewCurrentUnitsStatusExt": "rs"
@@ -249,12 +249,6 @@
     {
       "key": "keepWarnings",
       "label": "BMW warnings and messages",
-      "type": "bool",
-      "default": true
-    },
-    {
-      "key": "keepService",
-      "label": "BMW service menu",
       "type": "bool",
       "default": true
     },

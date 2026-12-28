@@ -19,6 +19,7 @@ const CC_LASTING = [275], CC_LASTING_MS = 12000;   // numbers that stay listed a
 const CUT = { warning: 0, map: 1 };
 const MAP_OPEN_MS = 420;       // the theme is told first and clears the place; the hole opens this much later
 const SERVICE_HOLD_MS = 5000, SERVICE_ASIDE_MS = 90000, LIST_LINGER_MS = 1000;
+const BC_VALUE = null;         // the stalk value of the BC button: not known, so the stalk hides nothing
 
 function Native(now) {
     this.now = now || Date.now;
@@ -28,7 +29,8 @@ function Native(now) {
     this.phone = false;      // CarPlay / Android Auto guidance
     this.slots = null;       // { map, assist, list } from the service's slot table, null until one was read
     this.listUntil = 0;
-    this.stalk = { rest: null, since: 0, held: false };
+    this.stalk = { rest: null, since: 0, held: false, value: null };
+    this.stalkSeen = {};     // values already written to the log
     this.asideUntil = 0;     // the service menu was asked for: theme stays off until then
     this.mapSince = 0;       // when the map was last decided on, 0 while it is not
 }
@@ -55,14 +57,26 @@ Native.prototype.feedStatus = function (text) {
     if (this.slots.list || this.slots.assist) this.listUntil = this.now() + LIST_LINGER_MS;
 };
 
-/** The steering-column stalk's button value. Held past SERVICE_HOLD_MS, it is taken as a reach for the cluster's
- *  service menu. Which value is the BC button is not known, so any change from rest counts. Untested on a car. */
+/** The steering-column stalk's value. It is only watched, never acted on: the same value carries the turn signals
+ *  and the main beam, and on a car (2026-12-27 log) a signal left on for five seconds hid the theme for 90 s.
+ *  Until a log shows which value is the BC button (BC_VALUE), nothing steps aside for the service menu, which
+ *  BMW draws in its bottom strip, below our themes. -> a line for the log when a new value was held, else ''. */
 Native.prototype.feedStalk = function (v) {
     const t = this.now(), s = this.stalk;
-    if (typeof v !== 'number') return;
-    if (s.rest === null || v === 255) { s.rest = v; s.held = false; return; }
-    if (v === s.rest) { s.held = false; return; }
-    if (!s.held) { s.held = true; s.since = t; }
+    if (typeof v !== 'number') return '';
+    let note = '';
+    if (s.held && v !== s.value) {
+        const ms = t - s.since, key = String(s.value);
+        if (ms >= 3000 && !this.stalkSeen[key] && Object.keys(this.stalkSeen).length < 8) {
+            this.stalkSeen[key] = true;
+            note = 'stalk value ' + s.value + ' held ' + Math.round(ms / 1000) + ' s (rest ' + s.rest + ')';
+        }
+        if (BC_VALUE !== null && s.value === BC_VALUE && ms >= SERVICE_HOLD_MS) this.asideUntil = t + SERVICE_ASIDE_MS;
+        s.held = false;
+    }
+    if (s.rest === null || v === 255) { s.rest = v; s.held = false; return note; }
+    if (v !== s.rest && !s.held) { s.held = true; s.since = t; s.value = v; }
+    return note;
 };
 
 /** keep: { map: 'off'|'auto'|'always', warnings, service, lists }; mapRect: the theme's own map window or null.
@@ -70,8 +84,7 @@ Native.prototype.feedStalk = function (v) {
 Native.prototype.decide = function (keep, mapRect) {
     const t = this.now(), out = { cuts: {}, map: false, warning: false, aside: false, why: '' };
     keep = keep || {};
-    const s = this.stalk;
-    if (keep.service !== false && s.held && t - s.since >= SERVICE_HOLD_MS && t - s.since < SERVICE_HOLD_MS + 20000) this.asideUntil = t + SERVICE_ASIDE_MS;
+    if (BC_VALUE !== null && keep.service !== false && this.stalk.held && this.stalk.value === BC_VALUE && t - this.stalk.since >= SERVICE_HOLD_MS && t - this.stalk.since < SERVICE_HOLD_MS + 20000) this.asideUntil = t + SERVICE_ASIDE_MS;
     if (keep.service !== false && t < this.asideUntil) { out.aside = true; out.why = 'service menu'; }
     if (keep.lists !== false && this.slots && (this.slots.list || this.slots.assist || t < this.listUntil)) { out.aside = true; out.why = out.why || 'BMW list or assist view'; }
 

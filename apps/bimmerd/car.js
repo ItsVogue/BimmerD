@@ -136,6 +136,7 @@ function modeOf(raw) {
     if (v.indexOf('SPORT') === 0) return /PLUS|EXPERT/.test(v) ? 'sportplus' : 'sport';
     if (v.indexOf('ECO') === 0 || v.indexOf('EFFICIEN') === 0) return 'eco';
     if (v.indexOf('COMFORT') === 0 || v.indexOf('ADAPTIVE') === 0) return 'comfort';
+    if (v.indexOf('SIGNAL_') === 0 || v.indexOf('INIT') === 0) return undefined;     // the car waking: no mode yet (seen on a G20)
     return null;
 }
 /** M cars: M Setup's engine mode (1 Efficient, 2 Sport, 3 Sport Plus); their driving experience switch stays on Comfort. */
@@ -281,7 +282,10 @@ Car.prototype._handlers = function () {
         unit('units', speedUnitOf(v.statusUnitOfMeasurementSpeedBC));
     });
     add(KOMBI, 'statusMenuCCMessage', (v) => { self.native.feedCheckControl(v); });
-    add(LIGHT, 'IndicatorSteeringColumn', (v) => { self.native.feedStalk(v && isNum(v.operationColumnStalks) ? v.operationColumnStalks : undefined); });
+    add(LIGHT, 'IndicatorSteeringColumn', (v) => {
+        const note = self.native.feedStalk(v && isNum(v.operationColumnStalks) ? v.operationColumnStalks : undefined);
+        if (note) self.log.info(note);
+    });
     add(ENV, 'ExteriorTemperature', (v) => {
         const t = v.temperatureExterior;
         if (isNum(t) && !self._bad('outsideC', t === 255)) self._put('outsideC', t * 0.5 - 40);
@@ -438,7 +442,7 @@ Car.SIGNALS = (function () {
     s[VINFO] = { statusGearboxDrive: 's', DataPowerTrain2: 's' };
     s[POWERTRAIN] = { dataDisplayGearboxSecure: 's', _optional: 'the gear the cluster itself shows, for cars that send no other' };
     s[KOMBI] = { statusRangeTankStatus: 'rs', statusShowTimeDate: 'rs', statusBordcomputerAverage: 'rs', statusMenuCCMessage: 'rs' };
-    s[LIGHT] = { IndicatorSteeringColumn: 's', _optional: 'the trip button held: the theme steps aside for BMW\'s service menu' };
+    s[LIGHT] = { IndicatorSteeringColumn: 's', _optional: 'the stalk is only watched, to learn which value is the trip button' };
     s[VEHICLE] = { statusNewCurrentUnitsStatusExt: 'rs' };
     s[MDRIVE] = { dataDisplayGearbox: 's', controlDisplayMSystems: 'rs', _optional: 'S or M next to the gear; an M car\'s drive mode' };
     s[ENV] = { ExteriorTemperature: 's' };
