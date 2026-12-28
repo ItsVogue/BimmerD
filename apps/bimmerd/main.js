@@ -178,7 +178,7 @@ function mhdCheck(ctx, car, app, log) {
                 .catch((e) => { if (!liveSaid) { liveSaid = true; log.warn('engine readings: ' + (e && e.message || e)); } });
         } catch (e) { /* next tick */ }
     };
-    const liveTimer = setInterval(liveTick, 500);
+    const liveTimer = setInterval(liveTick, 250);       // live.js paces itself: 450 ms between requests, 200 ms in a pull
     if (liveTimer.unref) liveTimer.unref();
     if (typeof ctx.settingsRow === 'function') {
         const cardSheet = require('./kit/sheet').cardSheet;

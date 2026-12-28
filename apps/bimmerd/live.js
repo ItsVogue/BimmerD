@@ -44,7 +44,7 @@ const REQUESTS = { oil: Object.freeze([0x22, 0x44, 0x36]), ambient: Object.freez
 const ALLOWED = Object.freeze({ oil: '224436', ambient: '224201', lambda: '225889', ign: '224A49', pedal: '225814' });
 const CALM = ['oil', 'lambda'], HOT = ['ign', 'pedal', 'ign', 'oil', 'ign', 'pedal', 'ign', 'lambda'];
 const NAME = { oil: 'oil pressure', lambda: 'lambda', ign: 'ignition angle', pedal: 'pedal' };
-const PACE_MS = 450, AMBIENT_MS = 60000, BACKOFF_MS = 30000, REPLY_MS = 1500;
+const PACE_MS = 450, HOT_PACE_MS = 200, AMBIENT_MS = 60000, BACKOFF_MS = 30000, REPLY_MS = 1500;
 const BAD_ENDS = 5, ODD_VALUES = 3;
 const IGNITION_ON = 7, DRIVING_READY = 10;
 const NEGATIVE = 0x7F;
@@ -100,7 +100,7 @@ Live.prototype._stop = function (why) {
 Live.prototype.poll = function (hot) {
     const t = this.now();
     if (this.off || this.busy || t < this.holdUntil) return Promise.resolve(null);
-    if (this.lastAt !== null && t - this.lastAt < PACE_MS) return Promise.resolve(null);
+    if (this.lastAt !== null && t - this.lastAt < (hot ? HOT_PACE_MS : PACE_MS)) return Promise.resolve(null);
     let v;
     try { v = this.vehicle(); } catch (e) { return Promise.resolve(null); }
     if (v !== IGNITION_ON && v !== DRIVING_READY) return Promise.resolve(null);
@@ -152,7 +152,9 @@ Live.prototype.poll = function (hot) {
         if (which === 'lambda') {
             if (raw === 0xFFFF) return null;            // no reading just now (engine off, sensor not ready)
             const lam = raw / 4096;
-            if (lam < 0.4 || lam > 8) return odd('lambda ' + lam.toFixed(2));
+            // up to 16 (the top of the scale) is real: the probe in plain air with the engine off, or the fuel cut
+            // off on the overrun (13.56 on a G20 M340i, 2026-12-28, which the old limit of 8 took for a fault)
+            if (lam < 0.4) return odd('lambda ' + lam.toFixed(2));
             this.odd.lambda = 0;
             if (!this.saidLam) { this.saidLam = true; this.log.info('engine readings: lambda ' + lam.toFixed(3)); }
             return { lambda: lam };
@@ -195,11 +197,11 @@ function fromDiag(diag) {
 
 /**
  * The trace of hard pulls. feed(t, reading, snap) with every reading poll(true) gives; a line goes to say() when an
- * ignition angle arrives while the pedal is at 50 % or more or the timing is behind top dead centre. At most `max`
+ * ignition angle arrives while the pedal is at 50 % or more, or at 15 % or more with the timing behind top dead centre. At most `max`
  * lines a run and `gapMs` apart. snap() -> { rpm, kmh, boostBar, lambda } (null for what is not known).
  */
 function Pulls(say, max, gapMs) {
-    this.say = say; this.max = max || 80; this.gapMs = gapMs || 600;
+    this.say = say; this.max = max || 80; this.gapMs = gapMs || 400;
     this.n = 0; this.at = null; this.ign = null; this.ped = null;
 }
 Pulls.prototype.feed = function (t, r, snap) {
@@ -208,7 +210,8 @@ Pulls.prototype.feed = function (t, r, snap) {
     if (typeof r.ignDeg !== 'number') return;
     const ign = r.ignDeg, ped = this.ped && t - this.ped.at < 2500 ? this.ped.v : null;
     if (this.n >= this.max || (this.at !== null && t - this.at < this.gapMs)) return;
-    if (!(ign < 0 || (ped !== null && ped >= 50))) return;
+    // the pedal has to be down: with the foot off, the overrun pulls the timing back to -14 or so on its own
+    if (ped === null || !(ped >= 50 || (ped >= 15 && ign < 0))) return;
     let c = {};
     try { c = snap() || {}; } catch (e) { c = {}; }
     const num = (x, d) => (typeof x === 'number' && isFinite(x) ? x.toFixed(d) : '-');

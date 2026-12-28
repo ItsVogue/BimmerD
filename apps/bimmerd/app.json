@@ -2,7 +2,7 @@
   "id": "bimmerd",
   "title": "Bimmer'D",
   "description": "Instrument cluster themes drawn at the display's full sharpness, each showing more in Sport and more again in Sport Plus. Needs cluster-render 0.8.11 or newer.",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "vendor": "custom",
   "loggingId": "BMRD",
   "autostart": true,
