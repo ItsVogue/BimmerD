@@ -1,7 +1,7 @@
 # Bimmer'D
 
 **Custom instrument cluster themes for BMW iDrive 7.** 17 full-screen designs that replace the stock dials on
-the digital cluster, installed like any other app from the MGU Store. Free and open source.
+the digital cluster, installed like any other app from the MGU Store. Free and open source under the [MIT licence](LICENSE).
 
 ![Bimmer'D themes](screenshots/hero.jpg)
 
@@ -181,4 +181,5 @@ trouble on one theme, `C2-CIR-P2`:
 
 ## Credits
 
-See apps/bimmerd/NOTICE. Not affiliated with or endorsed by BMW AG. BMW and iDrive are trademarks of BMW AG.
+Bimmer'D is under the [MIT licence](LICENSE). The parts by others that it ships, and their licences, are listed in
+[apps/bimmerd/NOTICE](apps/bimmerd/NOTICE). Not affiliated with or endorsed by BMW AG. BMW and iDrive are trademarks of BMW AG.
