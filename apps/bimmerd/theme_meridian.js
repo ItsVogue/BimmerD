@@ -89,6 +89,7 @@ const DIAL_FS = COMMON + [
     'uniform vec2 u_th;',          // the rev counter: amber and red from here (2, 2: the accent)
     'uniform float u_peak;',       // the rev counter: a marker where the revs last peaked (-1: none)
     'uniform float u_flash;',      // the rev counter at its red point: 0.5 .. 1, red, dim to bright (0: not)
+    'uniform vec2 u_set;',         // the cruise control's set speed, as kit.js bracket()'s
     'vec3 ramp(float t,vec2 th){return mix(mix(vec3(0.20,0.95,0.38),vec3(1.0,0.70,0.08),smoothstep(th.x-0.008,th.x+0.008,t)),vec3(1.0,0.14,0.10),smoothstep(th.y-0.008,th.y+0.008,t));}',
     'const float PI=3.14159265;',
     'const float SW=4.71238898;',  // the scale's sweep: 270 degrees, from 225 clockwise
@@ -120,6 +121,10 @@ const DIAL_FS = COMMON + [
     '  c+=hot*0.26*exp(-max(dt,0.0)/8.0)*lit*(0.25+0.75*near)*in0;',
     // where the revs last peaked: a short bright mark across the track
     '  c=mix(c,vec3(1.0,0.96,0.88),cov(abs(t-u_peak)*SW*r-1.6)*cov(abs(r-Rt)-6.0)*step(0.0,u_peak));',
+    // the cruise control's set speed: a bold mark across the track
+    '  float sd=abs(t-u_set.x)*SW*r,sw2=step(0.25,u_set.y);',
+    '  c=mix(c,vec3(0.0),0.9*sw2*cov(sd-6.5)*cov(abs(r-Rt)-12.5));',
+    '  c=mix(c,u_set.y>0.75?vec3(0.20,0.95,0.38):vec3(0.66,0.70,0.76),sw2*cov(sd-3.5)*cov(abs(r-Rt)-10.0));',
     // a fading wash behind the pointer, inside the tick band
     '  float band=smoothstep(RW+2.0,RW+26.0,r)*(1.0-smoothstep(222.0,243.0,r));',
     '  c+=hot*0.085*band*lit*clamp(1.0-(u_val-t)/0.14,0.0,1.0);',
@@ -174,7 +179,7 @@ function build(e) {
     const faces = {};
     const face = (name) => faces[name] || (faces[name] = e.face(name));
     const dial = (c, main, aux, faceName) => {
-        const ref = e.effect({ x: c.x - D / 2, y: c.y - D / 2, w: D, h: D, z: 2, fs: DIAL_FS, uniforms: { u_warn: 0 } });
+        const ref = e.effect({ x: c.x - D / 2, y: c.y - D / 2, w: D, h: D, z: 2, fs: DIAL_FS, uniforms: { u_warn: 0, u_set: [0, 0] } });
         cr.bind(ref, 'u_base', dialBase);
         cr.bind(ref, 'u_face', face(faceName));
         main.link(ref, 'u_val');
@@ -199,7 +204,9 @@ function build(e) {
         return e.label(Object.assign({ font: font, x: Math.round(cx - w / 2), y: Math.round(cy - f.mid), w: w }, o));
     };
     const speedNum = at('xl', L.x, L.y - 8, 260, { color: WHITE, text: '0', max: 3 });
-    const speedUnit = at('sm', L.x, L.y + 78, 120, { color: DIM, text: 'mph', max: 4 });
+    const speedUnit = at('sm', L.x, L.y + 78, 140, { color: DIM, text: 'mph', max: 8 });
+    speedUnit.base = DIM;
+    const mark = k.setSpeed(e, speedDial);
     const gear = at('xl', R.x, R.y - 8, 260, { color: WHITE, text: 'P', max: 2 });
     at('sm', R.x, R.y + 78, 160, { color: DIM, text: 'x1000 rpm', max: 9 });
     at('sm', L.x, L.y + 204, 120, { color: FAINT, text: 'FUEL', spacing: 3, max: 4 });
@@ -217,7 +224,6 @@ function build(e) {
         if ((us ? 'us' : 'metric') !== units) {
             units = us ? 'us' : 'metric';
             cr.bind(speedDial, 'u_face', face(us ? 'speed_mph' : 'speed_kmh'));
-            speedUnit.set(us ? 'mph' : 'km/h');
         }
         const v = us ? s.speedKmh * 0.621371 : s.speedKmh;
         // 70 ms to cover a 50 ms tick: each move still runs when the next arrives, so the pointer never rests
@@ -228,6 +234,7 @@ function build(e) {
         fuel.to(r.has('fuel') ? clamp01(s.fuel) : 0, 800);
         oil.to(r.has('oilC') ? clamp01((s.oilC - 50) / 100) : 0, 800);
         gear.set(r.text('gear'));
+        k.unit(speedUnit, s, r, true); mark(s, r);
         if ((s.mode !== lastMode || (s.tune || 0) !== lastTune) && MODES[s.mode]) {
             lastMode = s.mode; lastTune = s.tune || 0;
             accent.to(MODES[s.mode].accent, 600);       // the whole cluster's light turns together

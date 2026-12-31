@@ -74,7 +74,8 @@ Native.prototype.feedStalk = function (v) {
         if (BC_VALUE !== null && s.value === BC_VALUE && ms >= SERVICE_HOLD_MS) this.asideUntil = t + SERVICE_ASIDE_MS;
         s.held = false;
     }
-    if (s.rest === null || v === 255) { s.rest = v; s.held = false; return note; }
+    if (v === 255) { s.held = false; return note; }       // 'no value' (the car waking): not a position, and never the rest
+    if (s.rest === null) { s.rest = v; s.held = false; return note; }
     if (v !== s.rest && !s.held) { s.held = true; s.since = t; s.value = v; }
     return note;
 };

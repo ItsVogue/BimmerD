@@ -84,7 +84,7 @@ function build(e) {
     // the speed, the gear, the time and the range, at P
     const core = (mask, P) => part(mask, (show, text) => {
         const speed = text('xxl', P.speed[0], P.speed[1], 520, { color: SOFT, text: '0', max: 3, dash: 2 });
-        const unit = text('sm', P.unit[0], P.unit[1], 120, { color: LOW, text: 'mph', spacing: 2, max: 4 });
+        const unit = text('sm', P.unit[0], P.unit[1], 120, { color: LOW, text: 'mph', spacing: 2, max: 8 });
         const gear = text(P.gearFont || 'lg', P.gear[0], P.gear[1], P.gearFont ? 360 : 160, { color: GEAR, text: 'P', max: 2 });
         const time = text('sm', P.time[0], P.time[1], 160, { color: LOW, text: '', align: P.time[2], max: 6 });
         const range = text('sm', P.range[0], P.range[1], 200, { color: LOW, text: '', align: P.range[2], max: 9 });
@@ -93,7 +93,7 @@ function build(e) {
         return (s, r) => {
             gear.set(r.text('gear'));
             speed.set(r.text('speed'));
-            unit.set(r.unit);
+            unit.set((k.cruiseText(s, r) || r.unit).toLowerCase());
             time.set(r.text('time'));
             tune.set(s.tune ? 'MAP ' + s.tune : '');
             range.set(r.range);

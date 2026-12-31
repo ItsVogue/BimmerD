@@ -37,6 +37,8 @@ const VCOND = 'de.bmw.infrastructure.VehicleCondition';
 const VEHICLE = 'de.bmw.infotainment.vehicle.Vehicle';
 const LIGHT = 'de.bmw.body.Light';
 const POWERTRAIN = 'de.bmw.powertrain.Powertrain';
+// the cluster's own display data: what BMW's cluster and head-up display draw for the cruise control
+const DDS2 = 'de.bmw.infotainment.displaydata.DisplayDataServer2', DDS = 'de.bmw.infotainment.displaydataserver.DisplayDataServer';
 const Native = require('./native.js').Native;
 
 /* The units the car itself is set to show. Numbers as other apps read them (the kit's car_vitals and live_data,
@@ -73,7 +75,9 @@ function clockText(hh, mi, clock) {
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 const STALE_MS = 2000;         // a reading the car has marked invalid for this long is shown as missing
 const OIL_FRESH_MS = 5000;     // the engine computer's oil pressure is shown this long after it was last read (car/main.js)
-const TUNE_FRESH_MS = 100000;  // the tune's map is shown this long after it was last read (three reads of the watch)
+const TUNE_FRESH_MS = 130000;  // the tune's map is shown this long after it was last read: one missed read and its minute's wait (car/main.js) do not blank it
+const CRUISE_FRESH_MS = 15000; // the cruise control's set speed is shown this long after the car last said it (it is read every 5 s)
+const CRUISE_LINES = 24;       // at most this many lines about it in the log
 /** An enum as it comes: a number, a number in a string, or a name. */
 function enumOf(v) {
     if (typeof v === 'string') { const t = v.trim(); return /^\d+$/.test(t) ? Number(t) : t.toUpperCase(); }
@@ -111,6 +115,32 @@ function displayGearOf(v) {
     if (pos === 'P' || pos === 'N') return { stage: pos, gear: 0 };
     if (n !== undefined) return { stage: pos, gear: n };
     return undefined;
+}
+/**
+ * The cruise control as the cluster's display data has it, read as idv7lol and JittersCluster read it (neither says it
+ * was seen on a G20, so what arrives is written to the log):
+ *   DisplayDataServer2.functionalLibraryData  ldmSetSpeed { ldmSetSpeedValue, ldmSetSpeedColour 0 off, 1 green (holding
+ *       the speed), 2 grey (a speed stored, not held) }, speed.unitFirstSpeed 1 km/h, 2 mph
+ *   DisplayDataServer.functionalLibraryData   ldmSymColor 0 off, 1 active, 2 overridden by the driver's foot, 3 standby,
+ *       cruiseCtrlSpeedHUD the set speed in the unit the car shows (the cars that do not fill the first)
+ * -> { on, speed (as shown; null when none), unit ('us' | 'metric' | null: the car's own) } or null when it is not that.
+ */
+const SET_OK = (n) => isNum(n) && n >= 15 && n <= 300 && Math.floor(n) === n;
+function cruise2Of(v) {
+    const s = v && v.ldmSetSpeed;
+    if (!s || typeof s !== 'object') return null;
+    let c = enumOf(s.ldmSetSpeedColour), u = enumOf(v.speed && v.speed.unitFirstSpeed);
+    if (typeof c === 'string') c = { OFF: 0, ACTIVE_GREEN: 1, INACTIVE_GREY: 2 }[c];
+    if (typeof u === 'string') u = { KMH: 1, MPH: 2 }[u];
+    if (c !== 0 && c !== 1 && c !== 2) return null;
+    return { on: c === 1, speed: c !== 0 && SET_OK(s.ldmSetSpeedValue) ? s.ldmSetSpeedValue : null, unit: u === 1 ? 'metric' : u === 2 ? 'us' : null };
+}
+function cruiseHudOf(v) {
+    if (!v || typeof v !== 'object' || v.ldmSymColor === undefined) return null;
+    let c = enumOf(v.ldmSymColor);
+    if (typeof c === 'string') c = { LDM_OFF: 0, LDM_ACTIVE: 1, LDM_UEBERTRETEN: 2, LDM_STANDBY: 3, LDM_CRITICAL: 4, LDM_BRAKE_ONLY: 5 }[c];
+    if (!isNum(c) || c < 0 || c > 5) return null;
+    return { on: c === 1 || c === 2, speed: c !== 0 && SET_OK(v.cruiseCtrlSpeedHUD) ? v.cruiseCtrlSpeedHUD : null, unit: null };
 }
 const STAGES = { P: 'P', R: 'R', N: 'N', D: 'D', 1: 'P', 2: 'R', 3: 'N', 4: 'D' };
 const PROGRAMS = { S_MINUS_PROGRAMM: 'S', M_MINUS_PROGRAMM: 'M', 1: 'S', 2: 'M' };
@@ -164,6 +194,9 @@ function Car(log, opts) {
     this.lam = null;           // { v, at }: lambda read from the engine computer, null until then
     this.oilP = null;          // { bar, at }: oil pressure read from the engine computer (car/main.js), null until then
     this.tune = null;          // { map: 1 to 4, at } once the tune's active map was read (car/main.js)
+    this.cruise = null;        // { on, speed, unit, at, src }: the cruise control's set speed as the car last said it
+    this.cruise2 = false;      // DisplayDataServer2 has given a set speed: the older display data is not listened to then
+    this.cruiseSaid = ''; this.cruiseLines = 0;
     this.clock = null;         // { ms: time of day, at: when we got it }
     this.condition = undefined; this.conditionKnown = null;
     this.carUnits = { units: null, temp: null, pressure: null };     // what the car is set to show, once it says
@@ -291,6 +324,20 @@ Car.prototype._handlers = function () {
         const note = self.native.feedStalk(v && isNum(v.operationColumnStalks) ? v.operationColumnStalks : undefined);
         if (note) self.log.info(note);
     });
+    // the cruise control. Each source is named in the log when it first speaks, and each change after that, so a
+    // drive's log shows which of the two this car fills and whether it matches BMW's own display.
+    const cruise = (src, c, raw) => {
+        if (!self.warned['cruise:' + src]) { self.warned['cruise:' + src] = true; self.log.info('cruise: ' + src + ' heard (' + JSON.stringify(raw) + ')' + (c ? '' : ': not understood')); }
+        if (!c) return;
+        if (src === 'DDS2' && (c.on || c.speed !== null)) self.cruise2 = true;
+        if (src === 'DDS' && self.cruise2) return;
+        self.cruise = { on: c.on, speed: c.speed, unit: c.unit, at: self.now(), src: src };
+        const said = src + (c.speed === null ? ' off' : (c.on ? ' holding ' : ' stored ') + c.speed + (c.unit === 'us' ? ' mph' : c.unit === 'metric' ? ' km/h' : ''));
+        if (said !== self.cruiseSaid && self.cruiseLines < CRUISE_LINES) { self.cruiseSaid = said; self.cruiseLines++; self.log.info('cruise: ' + said); }
+        self.seen++;
+    };
+    add(DDS2, 'functionalLibraryData', (v) => { cruise('DDS2', cruise2Of(v), v && { set: v.ldmSetSpeed, icon: v.ldmIconId, state: v.ldmIconState, unit: v.speed && v.speed.unitFirstSpeed }); });
+    add(DDS, 'functionalLibraryData', (v) => { cruise('DDS', cruiseHudOf(v), v && { colour: v.ldmSymColor, sym: v.ldmSym, set: v.cruiseCtrlSpeedHUD }); });
     add(ENV, 'ExteriorTemperature', (v) => {
         const t = v.temperatureExterior;
         if (isNum(t) && !self._bad('outsideC', t === 255)) self._put('outsideC', t * 0.5 - 40);
@@ -349,6 +396,16 @@ Car.prototype.vehicle = function () {
     if (isNum(c) && (c <= 5 || c === 12)) return 'drop';
     if (this.conditionKnown === false || c === 8) return 'hold';
     return 'free';
+};
+
+/** The cruise control's set speed in km/h and whether the car is holding it: { kmh, on }, or null while there is none
+ *  (off, not heard for CRUISE_FRESH_MS, or a speed whose unit is not known yet). */
+Car.prototype._cruise = function () {
+    const c = this.cruise;
+    if (!c || c.speed === null || this.now() - c.at > CRUISE_FRESH_MS) return null;
+    const unit = c.unit || this.carUnits.units;
+    if (!unit) return null;
+    return { kmh: unit === 'us' ? c.speed * 1.609344 : c.speed, on: c.on };
 };
 
 /** The gear as the car has it now: the gearbox's own message first, then the selection, then the cluster's own gear
@@ -414,7 +471,7 @@ Car.prototype._real = function () {
 /** The state a theme draws: always whole numbers and strings a theme can show, whatever the car has sent so far.
  *  p: what prefs() gave, or just 'us' / 'metric' (temperature and pressure then follow the speed's unit). */
 Car.prototype.state = function (p) {
-    const v = this.v, have = this._real();
+    const v = this.v, have = this._real(), cc = this._cruise();
     const fuel = !have.fuel ? 0 : Math.max(0, Math.min(1, v.fuelL / this.tankLitres));
     const o = p && typeof p === 'object' ? p : {};
     const units = (o.units || p) === 'metric' ? 'metric' : 'us', k = o.keep || {};
@@ -429,6 +486,8 @@ Car.prototype.state = function (p) {
         powerKw: have.powerKw ? v.torqueNm * v.rpm / 9549.3 : 0,
         oilBar: have.oilBar ? this.oilP.bar : 0,
         afr: have.afr ? this.lam.v * 14.7 : 0,        // lambda as a petrol air-fuel ratio (14.7 = lambda 1)
+        // the cruise control: the set speed (0: none) and 'on' while the car holds it, 'ready' while it is only stored
+        cruiseKmh: cc ? cc.kmh : 0, cruise: cc ? (cc.on ? 'on' : 'ready') : '',
         // the tune's active map (MHD, read by car/main.js): 1 to 4 in Sport and Sport Plus while the reading is fresh, else 0
         tune: this.tune && (this.mode === 'sport' || this.mode === 'sportplus') && this.now() - this.tune.at < TUNE_FRESH_MS ? this.tune.map : 0,
         have: have,
@@ -456,6 +515,8 @@ Car.SIGNALS = (function () {
     s[VEHICLE] = { statusNewCurrentUnitsStatusExt: 'rs' };
     s[MDRIVE] = { dataDisplayGearbox: 's', controlDisplayMSystems: 'rs', _optional: 'S or M next to the gear; an M car\'s drive mode' };
     s[ENV] = { ExteriorTemperature: 's' };
+    s[DDS2] = { functionalLibraryData: 'rs', _optional: 'the cruise control\'s set speed, as the cluster shows it' };
+    s[DDS] = { functionalLibraryData: 'rs', _optional: 'the same on cars that fill the older display data' };
     s[VCOND] = { VehicleCondition: 's', vehicleConditionNoCrc: 's', _optional: 'the car switching off: nothing new is drawn while it does' };
     return s;
 }());

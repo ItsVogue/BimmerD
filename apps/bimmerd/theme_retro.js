@@ -102,7 +102,7 @@ function build(e) {
     // the speed has dashes of its own for a missing reading (kit.js at()), which stay where they are made: one speed for each layout
     const speeds = [text('seg_xl', 870, 440, 300, { text: '0', align: 'right', max: 3, dash: 2, only: false }),
         text('seg_xl', 450, 338, 300, { text: '0', align: 'right', max: 3, dash: 2, only: true })];
-    const unit = text('orb_sm', 884, 484, 80, { text: 'MPH', align: 'left', max: 4, to: () => [464, 382] });
+    const unit = text('orb_sm', 884, 484, 160, { text: 'MPH', align: 'left', max: 8, to: () => [464, 382] });
     const gear = text('orb_xl', 330, 440, 240, { text: 'P', max: 2, to: () => [236, 462] });
     text('orb_sm', 330, 508, 120, { text: 'GEAR', spacing: 4, max: 4, to: () => [236, 524] });
     const oil = row(1000, 384, 'OIL F', (n) => ROWS[n].base[0]), cool = row(1000, 440, 'H2O F', (n) => ROWS[n].base[1]), bst = row(1000, 496, 'BOOST PSI', (n) => ROWS[n].base[2]);
@@ -196,7 +196,7 @@ function build(e) {
             groups.forEach((g) => paint(g, 0, 1, 260));
         }
         lv.update(s, r, d);
-        speeds.forEach((l) => l.set(r.text('speed'))); unit.set(r.us ? 'MPH' : 'KM/H');
+        speeds.forEach((l) => l.set(r.text('speed'))); unit.set(k.cruiseText(s, r) || (r.us ? 'MPH' : 'KM/H'));
         oil.label.set(r.f ? 'OIL F' : 'OIL C'); cool.label.set(r.f ? 'H2O F' : 'H2O C'); bst.label.set(r.psi ? 'BOOST PSI' : 'BOOST BAR');
         // a missing reading: dashes, not 0
         oil.value.set(r.has('oilC') ? Math.round(r.f ? s.oilC * 9 / 5 + 32 : s.oilC) : '--');

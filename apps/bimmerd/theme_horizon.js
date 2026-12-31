@@ -51,12 +51,12 @@ const BESIDE = [
 
         lv.part('012', (show) => {
             k.revBand(e, 'horizon_rev', revs, rp, { show: show });
-            k.arc(e, { cx: 960, cy: 520, R: 278, hw: 3, a0: -90, sweep: 180, val: speed, accent: [0.86, 0.89, 0.94], look: [0.7, 5, 0.7, 0.5], box: [660, 226, 600, 300] });
+            const mark = k.setSpeed(e, k.arc(e, { cx: 960, cy: 520, R: 278, hw: 3, a0: -90, sweep: 180, val: speed, accent: [0.86, 0.89, 0.94], look: [0.7, 5, 0.7, 0.5], box: [660, 226, 600, 300] }));
             const num = k.at(e, 'out_xl', 960, 388, 360, { color: k.WHITE, text: '0', max: 3 });
-            const unit = k.at(e, 'cap', 960, 462, 120, { color: k.DIM, text: 'MPH', spacing: 2, max: 5 });
+            const unit = k.at(e, 'cap', 960, 462, 120, { color: k.DIM, text: 'MPH', spacing: 2, max: 8 });
             const gear = k.at(e, 'out_lg', 960, 528, 160, { color: k.WHITE, text: 'P', max: 2 });
             const mode = modeName(960, 596);
-            return function (s, r) { num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); gear.set(r.text('gear')); mode(); };
+            return function (s, r) { num.set(r.text('speed')); k.unit(unit, s, r); mark(s, r); gear.set(r.text('gear')); mode(); };
         });
         // the ring's numerals (the art every level shares) belong to the ring; the tiles each side come after
         k.tiles(e, 'horizon', { part: function (mask, b) { (mask === '012' ? lv : lvT).part(mask, b); } }, k.RACE);
@@ -65,10 +65,10 @@ const BESIDE = [
             // the horizon: the revs along the map's top edge, in full colour
             k.bar(e, { x: MAP.x, y: MAP.y - 46, w: MAP.w, h: 26, val: revs, accent: k.GREEN, segs: 64, gap: 3, th: rp.th, show: show, track: 0.9 });
             const num = k.at(e, 'out_xl', LEFT + COL / 2, 176, 440, { color: k.WHITE, text: '0', max: 3 });
-            const unit = k.at(e, 'cap', LEFT + COL / 2, 250, 120, { color: k.DIM, text: 'MPH', spacing: 2, max: 5 });
+            const unit = k.at(e, 'cap', LEFT + COL / 2, 250, 120, { color: k.DIM, text: 'MPH', spacing: 2, max: 8 });
             const gear = k.at(e, 'out_xl', RIGHT + COL / 2, 176, 440, { color: k.WHITE, text: 'P', max: 2 });
             const mode = modeName(RIGHT + COL / 2, 250);
-            return function (s, r) { num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); gear.set(r.text('gear')); mode(); };
+            return function (s, r) { num.set(r.text('speed')); k.unit(unit, s, r); gear.set(r.text('gear')); mode(); };
         });
         BESIDE.forEach((lay, n) => {
             mvT.part(String(n), (show) => {

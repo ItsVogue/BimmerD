@@ -2,7 +2,7 @@
   "id": "bimmerd",
   "title": "Bimmer'D",
   "description": "Instrument cluster themes drawn at the display's full sharpness, each showing more in Sport and more again in Sport Plus. Needs cluster-render 0.8.11 or newer.",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "vendor": "custom",
   "loggingId": "BMRD",
   "autostart": true,
@@ -51,6 +51,14 @@
     },
     "de.bmw.infrastructure.EnvironmentalInformation": {
       "ExteriorTemperature": "s"
+    },
+    "de.bmw.infotainment.displaydata.DisplayDataServer2": {
+      "functionalLibraryData": "rs",
+      "_optional": "the cruise control's set speed, as the cluster shows it"
+    },
+    "de.bmw.infotainment.displaydataserver.DisplayDataServer": {
+      "functionalLibraryData": "rs",
+      "_optional": "the same on cars that fill the older display data"
     },
     "de.bmw.infrastructure.VehicleCondition": {
       "VehicleCondition": "s",

@@ -13,12 +13,13 @@ function build(e) {
     const accent = e.channel(k.RACE_MODES.comfort.accent), speed = k.sweep(e), revs = k.sweep(e);
     const rp = k.revPoints(e);
     k.ground(e, accent, 'vector_ground');
-    k.bracket(e, { xv: 150, xe: 380, y0: 100, y1: 596, reach: 740, val: speed, col: BLUE });
+    const dial = k.bracket(e, { xv: 150, xe: 380, y0: 100, y1: 596, reach: 740, val: speed, col: BLUE });
     k.bracket(e, { xv: 1770, xe: 1540, y0: 100, y1: 596, reach: 1180, val: revs, col: REDLINE, th: rp.th, band: 'hot' });
     const scale = k.inkAt(e, 'vector_mph');
     k.inkAt(e, 'vector_tach');
     const num = k.at(e, 'bc_xl', 470, 330, 330, { color: k.WHITE, text: '0', max: 3 });
     const unit = k.at(e, 'cap', 470, 432, 120, { color: k.DIM, text: 'MPH', spacing: 3, max: 5 });
+    const cruise = k.setSpeed(e, dial, k.at(e, 'cap', 470, 462, 160, { color: k.DIM, text: '', spacing: 3, max: 8 }));
     const gear = k.at(e, 'bc_xl', 1450, 330, 330, { color: k.WHITE, text: 'P', max: 2 });
     k.at(e, 'cap', 1450, 432, 200, { color: k.DIM, text: 'X1000 RPM', spacing: 3, max: 9 });
     const mode = k.at(e, 'cap', 960, 122, 340, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 6, max: 18 });
@@ -35,6 +36,7 @@ function build(e) {
         revs.show(k.clamp01(s.rpm / 8000));
         rp.set(s.mode);
         num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); gear.set(r.text('gear')); time.set(r.text('time'));
+        cruise(s, r);
         setMode(s.mode, s.tune);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);

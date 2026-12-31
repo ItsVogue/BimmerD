@@ -91,6 +91,7 @@ const ARC_FS = COMMON + [
     'uniform float u_red;',        // where the red zone starts, 0..1 (2: none)
     'uniform vec4 u_look;',        // track's alpha, glow in px, head's glow, how far back the lit part fades (in scale)
     'uniform vec2 u_th;',          // a rev gauge: amber and red from here (2, 2: one colour, u_accent)
+    'uniform vec2 u_set;',         // the cruise control's set speed, as bracket()'s
     'void main(){',
     '  vec2 p=v_uv*u_size-u_ctr;',
     '  float sg=u_geo.w<0.0?-1.0:1.0;p.x*=sg;',
@@ -110,6 +111,10 @@ const ARC_FS = COMMON + [
     '  float th=a0+u_val*sw;',
     '  vec2 tip=p-u_geo.x*vec2(sin(th),-cos(th));',
     '  over(mix(hot,vec3(1.0),0.7),u_look.z*exp(-dot(tip,tip)/(2.0*u_geo.y*u_geo.y+30.0)));',
+    // the cruise control's set speed: a bold mark across the ring
+    '  float sd=abs(t-u_set.x)*arc,sr=abs(r-u_geo.x)-(u_geo.y+7.0),sw2=step(0.25,u_set.y);',
+    '  over(vec3(0.0),0.9*sw2*cov(sd-6.5)*cov(sr-2.5));',
+    '  over(u_set.y>0.75?vec3(0.20,0.95,0.38):vec3(0.66,0.70,0.76),sw2*cov(sd-3.5)*cov(sr));',
     '  emit();',
     '}',
 ].join('\n');
@@ -262,6 +267,7 @@ const HEX_FS = COMMON + [
     'uniform vec3 u_col;',
     'uniform vec2 u_th;',
     'uniform vec4 u_geo;',         // mid vertex x, middle row, top and bottom vertices' x, half the height (all in the layer's px)
+    'uniform vec2 u_set;',         // the cruise control's set speed: where on the scale (0..1); 0 none, 0.5 stored (grey), 1 held (green)
     'uniform vec2 u_k;',           // 1: mirrored (the vertex at the right); the band: 0 its own colour, 1 white-hot from u_th.y, 2 the rev colours
     'void main(){',
     '  vec2 p=v_uv*u_size;if(u_k.x>0.5)p.x=u_size.x-p.x;',
@@ -287,6 +293,11 @@ const HEX_FS = COMMON + [
     '  float band=cov(14.0-s)*cov(s-44.0)*cov(4.0-iy)*clamp(f-1.0,0.0,1.0);',
     '  float nh=lit*clamp(1.0-(u_val-t)/0.22,0.0,1.0);',
     '  over(base*(0.13+0.87*lit)+vec3(0.42)*nh*nh,band);',
+    // the cruise control's set speed: one bold bar across the band and a little past both of its sides, as BMW marks
+    // it on its own dial; dark around it so it reads on lit and unlit segments alike
+    '  float sm=abs(t-u_set.x)*2.0*hy,sw=step(0.25,u_set.y)*cov(2.0-s)*cov(s-58.0)*clamp(iy,0.0,1.0);',
+    '  over(vec3(0.0),0.9*sw*cov(sm-8.0));',
+    '  over(u_set.y>0.75?vec3(0.20,0.95,0.38):vec3(0.66,0.70,0.76),sw*cov(sm-4.5));',
     // the outline: the two slanted edges, and the top and bottom lines fading toward the middle of the car
     '  float fade=1.0-0.9*smoothstep(u_geo.z,u_size.x,p.x);',
     '  over(u_col*1.15,cov(abs(s)-0.9)*clamp(iy+1.0,0.0,1.0));',
@@ -308,10 +319,33 @@ function bracket(e, o) {
     const lx = (sx) => (right ? x + w - sx : sx - x);          // a screen x in the layer's own (mirrored) px
     const ref = e.effect({ x: x, y: y, w: w, h: h, z: o.z || 2, fs: HEX_FS, uniforms: {
         u_col: o.col, u_geo: [lx(o.xv), (o.y0 + o.y1) / 2 - y, lx(o.xe), (o.y1 - o.y0) / 2],
-        u_k: [right ? 1 : 0, o.band === 'ramp' ? 2 : o.band === 'hot' ? 1 : 0] } });
+        u_set: [0, 0], u_k: [right ? 1 : 0, o.band === 'ramp' ? 2 : o.band === 'hot' ? 1 : 0] } });
     o.val.link(ref, 'u_val');
     if (o.th) o.th.link(ref, 'u_th'); else e.cr.uniform(ref, 'u_th', [2, 2]);
     return ref;
+}
+/** The cruise control's set speed for a gauge whose shader takes it as u_set (bracket()), and for a small label if one
+ *  is given ('SET 70': green while the car holds the speed, grey while it is only stored, empty with none).
+ *  Sent only when it changes. Returns fn(state, reads). */
+function setSpeed(e, ref, label) {
+    let last = null;
+    return function (s, r) {
+        const shown = s.cruiseKmh > 0 ? Math.round(r.us ? s.cruiseKmh * 0.621371 : s.cruiseKmh) : 0;
+        const a = !shown ? 0 : s.cruise === 'on' ? 1 : 0.5, key = shown + '/' + a + '/' + r.top;
+        if (key === last) return;
+        last = key;
+        (Array.isArray(ref) ? ref : ref === null || ref === undefined ? [] : [ref]).forEach((x) => e.cr.uniform(x, 'u_set', [clamp01(shown / r.top), a]));
+        if (label) { label.set(shown ? 'SET ' + shown : ''); label.color((a === 1 ? GREEN : CALM.dim).concat(1)); }
+    };
+}
+/** 'SET 70' while the cruise control has a set speed (in the driver's unit), else ''. */
+function cruiseText(s, r) { return s.cruiseKmh > 0 ? 'SET ' + Math.round(r.us ? s.cruiseKmh * 0.621371 : s.cruiseKmh) : ''; }
+/** A speed's unit caption: the unit, or the cruise control's set speed in its place, green while the car holds it
+ *  (a theme whose speed has no scale to mark says it here). lower: in small letters. */
+function unit(lab, s, r, lower) {
+    const set = cruiseText(s, r), text = set || r.unit.toUpperCase(), on = !!set && s.cruise === 'on';
+    lab.set(lower ? text.toLowerCase() : text);
+    if (on !== !!lab.cruising && lab.base) { lab.cruising = on; lab.color(on ? GREEN.concat(1) : lab.base); }
 }
 /** Baked ink where it was drawn on the panel (bake.py Ink.save(ctr=(0, 0), crop=True)). */
 function inkAt(e, name, col, z) { const a = e.art.faces[name]; return tint(e, name, -a.ctr[0], -a.ctr[1], z || 3, col || [0.72, 0.76, 0.84]); }
@@ -348,7 +382,7 @@ function round(o, reach) {
 function arc(e, o) {
     const look = o.look || [1, 7, 0.6, 0.42], l = round(o, o.R + o.hw + 3 * look[1]);
     const ref = e.effect({ x: l.x, y: l.y, w: l.w, h: l.h, z: o.z || 2, fs: ARC_FS,
-        uniforms: { u_geo: [o.R, o.hw, rad(o.a0), rad(o.sweep)], u_ctr: l.ctr, u_red: o.red || 2, u_look: look } });
+        uniforms: { u_geo: [o.R, o.hw, rad(o.a0), rad(o.sweep)], u_ctr: l.ctr, u_red: o.red || 2, u_look: look, u_set: [0, 0] } });
     if (o.th) o.th.link(ref, 'u_th'); else e.cr.uniform(ref, 'u_th', [2, 2]);
     o.val.link(ref, 'u_val');
     if (o.accent.link) o.accent.link(ref, 'u_accent'); else e.cr.uniform(ref, 'u_accent', o.accent);
@@ -391,6 +425,7 @@ function at(e, font, cx, cy, w, o) {
     const f = e.font(font), al = (o && o.align) || 'center';
     const x = al === 'left' ? cx : al === 'right' ? cx - w : cx - w / 2;
     const lab = e.label(Object.assign({ font: font, x: Math.round(x), y: Math.round(cy - f.mid), w: w }, o));
+    lab.base = (o && o.color) || [1, 1, 1, 1];
     if (o && o.dash && !glyph(e, font, 45)) dashes(e, lab, font, cx, cy, al, o);
     return lab;
 }
@@ -480,6 +515,7 @@ const MAP_FS = COMMON + [
     'uniform vec3 u_c2;',
     'uniform vec2 u_th;',          // where u_c1 and u_c2 start
     'uniform vec2 u_seg;',         // segments, how bright an unlit segment is
+    'uniform vec2 u_set;',         // the cruise control's set speed, as bracket()'s: the segment there in green or grey
     'uniform float u_a;',
     'uniform vec4 u_uv;',          // the part of the picture this layer shows (parts())
     'void main(){',
@@ -489,7 +525,8 @@ const MAP_FS = COMMON + [
     '  float on=clamp((u_val-t)*u_seg.x+0.5,0.0,1.0);',
     '  float nh=clamp(1.0-(u_val-t)/0.22,0.0,1.0);',
     '  vec3 lit=mix(col,vec3(1.0),0.06+0.30*nh)*(0.74+0.26*nh);',
-    '  gl_FragColor=vec4(dither(mix(col*u_seg.y,lit,on)*m.g),m.a*u_a);',
+    '  float sm=step(0.25,u_set.y)*step(abs(t-u_set.x),0.6/u_seg.x);',
+    '  gl_FragColor=vec4(dither(mix(mix(col*u_seg.y,lit,on),1.15*(u_set.y>0.75?vec3(0.20,0.95,0.38):vec3(0.66,0.70,0.76)),sm)*m.g),m.a*u_a);',
     '}',
 ].join('\n');
 
@@ -652,7 +689,7 @@ function derive() {
 /* What a tile prints (s the signals, r the driver's units, d the derived values). */
 const WHAT = {
     speed: (s, r) => String(Math.round(r.speed)),
-    unit: (s, r) => r.unit.toUpperCase(),
+    unit: (s, r) => cruiseText(s, r) || r.unit.toUpperCase(),
     rpm: (s) => String(Math.round(s.rpm / 10) * 10),
     gear: (s) => s.gear,
     oil: (s, r) => r.deg(s.oilC),
@@ -699,6 +736,7 @@ const BARS = {
 const WARN = {
     fuel: (s) => (s.fuel < 0.12 ? AMBER : null), coolant: (s) => (s.coolantC > 112 ? RED : null), oil: (s) => (s.oilC > 128 ? RED : null),
     g: (s, r, d) => (d.g < -0.05 ? RED : null),
+    unit: (s) => (s.cruiseKmh > 0 && s.cruise === 'on' ? GREEN : null),       // the set speed stands there while the car holds it
 };
 
 /** Detail levels. part(mask, build): build(show) makes layers that exist only while the level is in mask
@@ -760,7 +798,7 @@ function tiles(e, id, lv, pal, o) {
                 show.link(ref, 'u_a');
             });
             const labs = t.labels.filter((L) => L.m === mask).map((L) => ({ what: L.what, col: pal[L.color], warn: null,
-                lab: at(e, L.font, L.x, L.y, L.w, { align: L.align, color: pal[L.color].concat(1), max: L.max || 10, spacing: L.sp || 0, z: z + 10, dash: bare(L.what) }) }));
+                lab: at(e, L.font, L.x, L.y, L.what === 'unit' ? Math.max(L.w, 180) : L.w, { align: L.align, color: pal[L.color].concat(1), max: L.what === 'unit' ? 8 : L.max || 10, spacing: L.sp || 0, z: z + 10, dash: bare(L.what) }) }));
             const bars = t.bars.filter((B) => B.m === mask).map((B) => {
                 const ch = e.channel(0), col = e.channel(pal[B.color]);
                 bar(e, { x: B.x, y: B.y, w: B.w, h: B.h, val: ch, accent: col, z: z + 2, show: show, segs: B.segs, gap: B.gap, track: B.track });
@@ -788,16 +826,18 @@ function tiles(e, id, lv, pal, o) {
  *  Returns its layer (the first, where the picture is drawn as several: parts()). */
 function band(e, name, o) {
     const p = e.art.pictures[name], th = o.th || [2, 2];
-    return parts(p).map((q) => {
+    const refs = parts(p).map((q) => {
         const ref = e.effect({ x: q.x, y: q.y, w: q.w, h: q.h, z: o.z || 2, fs: MAP_FS,
-            uniforms: { u_seg: [p.n, o.off === undefined ? 0.15 : o.off], u_c1: o.c1 || AMBER, u_c2: o.c2 || RED, u_a: 1, u_uv: q.uv } });
+            uniforms: { u_seg: [p.n, o.off === undefined ? 0.15 : o.off], u_c1: o.c1 || AMBER, u_c2: o.c2 || RED, u_a: 1, u_uv: q.uv, u_set: [0, 0] } });
         if (th.link) th.link(ref, 'u_th'); else e.cr.uniform(ref, 'u_th', th);
         e.cr.bind(ref, 'u_tex', e.picture(name));
         o.val.link(ref, 'u_val');
         if (o.c0.link) o.c0.link(ref, 'u_c0'); else e.cr.uniform(ref, 'u_c0', o.c0);
         if (o.show) o.show.link(ref, 'u_a');
         return ref;
-    })[0];
+    });
+    if (o.refs) refs.forEach((x) => o.refs.push(x));       // every layer of it, for setSpeed()
+    return refs[0];
 }
 /* Where a rev gauge turns amber and red, and so where the shift lights fill, in each drive mode (rpm). */
 // B58 (M340i): torque 1800-5000, peak power 5800 and held to about 6500, limiter 7000. Amber is 'in the power', red is 'shift now'.
@@ -1117,7 +1157,7 @@ function meridianLayouts(usual, withMap) {
     };
 }
 
-module.exports = { tune: tune, COMMON: COMMON, MODES: MODES, WHITE: WHITE, DIM: DIM, FAINT: FAINT, clamp01: clamp01, rad: rad,
+module.exports = { setSpeed: setSpeed, unit: unit, cruiseText: cruiseText, tune: tune, COMMON: COMMON, MODES: MODES, WHITE: WHITE, DIM: DIM, FAINT: FAINT, clamp01: clamp01, rad: rad,
     RACE: RACE, RACE_MODES: RACE_MODES, HOT: HOT, AMBER: AMBER, RED: RED, GREEN: GREEN, levelOf: levelOf, derive: derive, levels: levels, tiles: tiles, band: band, revPoints: revPoints, revBand: revBand, lamps: lamps, scope: scope,
     revs: revs, sweep: sweep, glow: glow, bracket: bracket, inkAt: inkAt, decor: decor, pulse: pulse, blink: blink,
     ground: ground, plate: plate, tint: tint, ink: ink, arc: arc, needle: needle, bar: bar, dots: dots, card: card, at: at, reads: reads, modes: modes,

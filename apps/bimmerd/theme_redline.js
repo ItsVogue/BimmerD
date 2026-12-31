@@ -23,7 +23,7 @@ function build(e) {
     const tune = k.tune(e, 'cap_l', 1400, 566, 360);
     mode.tinted = true;
     const num = k.at(e, 'bc_xxl', 300, 236, 480, { color: k.WHITE, text: '0', max: 3 });
-    const unit = k.at(e, 'cap_l', 300, 388, 160, { color: UNIT, text: 'MPH', spacing: 4, max: 5 });
+    const unit = k.at(e, 'cap_l', 300, 388, 160, { color: UNIT, text: 'MPH', spacing: 4, max: 8 });
     const lv = k.levels(e);
     k.tiles(e, 'redline', lv, k.CALM);
     const setMode = k.modes({ to: function () {} }, mode, k.RACE_MODES), der = k.derive(), lamp = k.gearLamp(e, gear, k.RACE_MODES);
@@ -32,7 +32,7 @@ function build(e) {
         revs.show(k.clamp01(s.rpm / 8000));
         rp.set(s.mode);
         light.show(s, rp.red());
-        num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); lamp(r.text('gear'), s);
+        num.set(r.text('speed')); k.unit(unit, s, r); lamp(r.text('gear'), s);
         setMode(s.mode); tune(s);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);

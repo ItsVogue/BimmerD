@@ -23,12 +23,12 @@ function build(e) {
     // between the scale's two ends, where it never draws: the track, its glow and the head's glow at either end of
     // the scale come to under a thousandth of alpha below 196 px under the centre, which changes no 8-bit pixel
     const box = (c) => [c.x - 234, c.y - 234, 468, 430];
-    k.arc(e, Object.assign({ cx: L.x, cy: L.y, val: speed, box: box(L) }, ring));
+    const dial = k.arc(e, Object.assign({ cx: L.x, cy: L.y, val: speed, box: box(L) }, ring));
     k.arc(e, Object.assign({ cx: R.x, cy: R.y, val: revs, th: rp.th, box: box(R) }, ring));
     const scale = k.ink(e, 'tourer_mph', { cx: L.x, cy: L.y, a0: -140, sweep: 280, val: speed });
     k.ink(e, 'tourer_tach', { cx: R.x, cy: R.y, a0: -140, sweep: 280, val: revs, red: 7000 / 8000, redR: 165 });
     const num = k.at(e, 'out_l', L.x, L.y - 6, 230, { color: k.WHITE, text: '0', max: 3 });
-    const unit = k.at(e, 'cap', L.x, L.y + 62, 120, { color: k.DIM, text: 'MPH', spacing: 2, max: 5 });
+    const unit = k.at(e, 'cap', L.x, L.y + 62, 120, { color: k.DIM, text: 'MPH', spacing: 2, max: 8 });
     const gear = k.at(e, 'out_l', R.x, R.y - 6, 230, { color: k.WHITE, text: 'P', max: 2 });
     k.at(e, 'cap', R.x, R.y + 62, 160, { color: k.DIM, text: 'X1000 RPM', spacing: 2, max: 9 });
     const time = k.at(e, 'out_lg', 960, 208, 260, { color: k.WHITE, text: '', max: 5 });
@@ -37,6 +37,7 @@ function build(e) {
     const lv = k.levels(e);
     k.tiles(e, 'tourer', lv, k.RACE);
     const setMode = k.modes(accent, mode, WARM), der = k.derive();
+    const mark = k.setSpeed(e, dial);
     let units = 'us';
     return function update(s) {
         const r = k.reads(s), d = der(s);
@@ -44,7 +45,7 @@ function build(e) {
         speed.to(k.clamp01(r.speed / r.top), 70);
         revs.to(k.clamp01(s.rpm / 8000), 70);
         rp.set(s.mode);
-        num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); gear.set(r.text('gear')); time.set(r.text('time'));
+        num.set(r.text('speed')); k.unit(unit, s, r); mark(s, r); gear.set(r.text('gear')); time.set(r.text('time'));
         setMode(s.mode, s.tune);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);

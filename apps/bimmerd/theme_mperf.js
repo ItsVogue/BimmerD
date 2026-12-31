@@ -36,7 +36,7 @@ function build(e) {
     // the speed and the gear stand on one line: the gear's smaller letters are set lower by half the difference
     const num = k.at(e, 'bc_xxl', 800, 412, 400, { color: k.WHITE, text: '0', max: 3 });
     const gear = k.at(e, 'bc_xl', 1238, 446, 200, { color: k.WHITE, text: 'P', max: 2 });
-    const unit = k.at(e, 'cap_l', 800, 540, 200, { color: PAL.dim.concat(1), text: 'MPH', spacing: 5, max: 5 });
+    const unit = k.at(e, 'cap_l', 800, 540, 200, { color: PAL.dim.concat(1), text: 'MPH', spacing: 5, max: 8 });
     const mode = k.at(e, 'cap_l', 960, 606, 420, { color: MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 9, max: 10 });
     const tune = k.tune(e, 'cap_l', 960, 568, 420);
     mode.tinted = true;
@@ -45,7 +45,7 @@ function build(e) {
         const r = k.reads(s), d = der(s);
         rv.set(s.rpm, s.mode);
         light.show(s, rv.rp.red());
-        num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); lamp(r.text('gear'), s);
+        num.set(r.text('speed')); k.unit(unit, s, r); lamp(r.text('gear'), s);
         setMode(s.mode); tune(s);
         lv.set(k.levelOf(s.mode));
         lv.update(s, r, d);

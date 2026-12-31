@@ -15,12 +15,12 @@ function build(e) {
     const light = k.mood(e, k.CALM_MODES), speed = k.sweep(e), revs = k.sweep(e);
     const rp = k.revPoints(e);
     k.ground(e, light, 'converge_ground');
-    k.bracket(e, { xv: 710, xe: 500, y0: 84, y1: 440, reach: 60, val: speed, col: TEAL });
+    const dial = k.bracket(e, { xv: 710, xe: 500, y0: 84, y1: 440, reach: 60, val: speed, col: TEAL });
     k.bracket(e, { xv: 1210, xe: 1420, y0: 84, y1: 440, reach: 1860, val: revs, col: ORANGE, th: rp.th, band: 'hot' });
     const scale = k.inkAt(e, 'converge_mph');
     k.inkAt(e, 'converge_tach');
     const num = k.at(e, 'bc_xl', 300, 250, 330, { color: k.WHITE, text: '0', max: 3 });
-    const unit = k.at(e, 'cap_l', 300, 356, 160, { color: UNIT, text: 'MPH', spacing: 4, max: 5 });
+    const unit = k.at(e, 'cap_l', 300, 356, 160, { color: UNIT, text: 'MPH', spacing: 4, max: 8 });
     const rpm = k.at(e, 'bc_xl', 1620, 250, 400, { color: k.WHITE, text: '0', max: 4 });
     k.at(e, 'cap_l', 1620, 356, 120, { color: UNIT, text: 'RPM', spacing: 4, max: 5 });
     const mode = k.at(e, 'cap_l', 960, 106, 360, { color: k.RACE_MODES.comfort.accent.concat(1), text: 'COMFORT', spacing: 8, max: 10 });
@@ -31,6 +31,7 @@ function build(e) {
     const lv = k.levels(e);
     k.tiles(e, 'converge', lv, k.CALM);
     const setMode = k.modes({ to: function () {} }, mode, k.RACE_MODES), der = k.derive(), lamp = k.gearLamp(e, gear, k.RACE_MODES);
+    const mark = k.setSpeed(e, dial);
     let units = 'us';
     return function update(s) {
         const r = k.reads(s), d = der(s);
@@ -39,7 +40,7 @@ function build(e) {
         revs.show(k.clamp01(s.rpm / 8000));
         rp.set(s.mode);
         light.show(s, rp.red());
-        num.set(r.text('speed')); unit.set(r.unit.toUpperCase()); lamp(r.text('gear'), s); time.set(r.text('time'));
+        num.set(r.text('speed')); k.unit(unit, s, r); mark(s, r); lamp(r.text('gear'), s); time.set(r.text('time'));
         rpm.set(k.print('rpm', s, r, d));
         setMode(s.mode); tune(s);
         lv.set(k.levelOf(s.mode));

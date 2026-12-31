@@ -96,12 +96,12 @@ function reportRow(ctx, box, app) {
  *     than three reads is no longer shown (car.js state()).
  * Nothing diagnostic is set up until one of the two is first used. The last check is kept in mhd-check.json.
  */
-const WATCH_MS = 30000;
+const WATCH_MS = 30000, QUIET_MS = 700;      // QUIET_MS: the line is left alone this long between an engine reading and a map read
 function mhdCheck(ctx, car, app, log) {
     let probe = null, starting = null, diag = null, lastWatch = 0, warned = false;
     // one request at a time on the line: `hold` keeps the engine readings back while the map watch has its turn (the
     // transport turns a second request away while one is out, and three such ends would stop the watch)
-    let hold = false, lastSaid = '', wasOn = null;
+    let hold = false, lastSaid = '', wasOn = null, waits = 0, good = 0, watchEnd = 0;
     let live = null, liveSaid = false;
     const seen = { text: 'Not checked yet', software: null };
     const say = (text) => { seen.text = text; app.note = { text: 'MHD check: ' + text, until: Date.now() + 120000 }; log.info('MHD check: ' + text); };
@@ -139,25 +139,30 @@ function mhdCheck(ctx, car, app, log) {
         }).catch((e) => { hold = false; say('could not run (' + (e && e.message || e) + '). Nothing was read.'); return null; });
     };
     // the map watch: this timer sends nothing itself, it only asks mhd.js, which decides
-    const tick = () => {
+    const tick = (again) => {
         try {
+            if (again === true) hold = false;           // our own wait for a quiet line: decided afresh below
             const on = ctx.settings.get('mhdMap') === true;
             if (on !== wasOn) { wasOn = on; log.info('MHD map watch: ' + (on ? 'on' : 'off')); }
             if (!on) { car.tune = null; return; }
             if (app.paused || app.shown === null || (car.mode !== 'sport' && car.mode !== 'sportplus')) return;
             const now = Date.now();
             if (hold || now - lastWatch < WATCH_MS) return;
+            if (probe && probe.waitMs() > 0) return;        // backing off after a miss: asked again as soon as that is over
             hold = true;                                    // the engine readings wait from here on
-            if (live && live.busy) { hold = false; setTimeout(tick, 300); return; }     // let the one that is out finish
+            // the one that is out finishes, and the line then rests: a request sent right behind another was turned
+            // away or left unanswered on the car (2026-12-30 log). Ten seconds of that at most.
+            if (live && (live.busy || (live.lastAt !== null && now - live.lastAt < QUIET_MS)) && waits++ < 40) { setTimeout(() => tick(true), 250); return; }
+            waits = 0;
             lastWatch = now;
             make().then((p) => { diag.quiet = true; return p.watch(); }).then((r) => {
-                diag.quiet = false; hold = false;
+                diag.quiet = false; hold = false; watchEnd = Date.now();
                 take(r);
                 if (r.step !== 'refused') seen.text = r.message;
                 // every different ending once, so a log says why no map is shown
-                if (!r.ok && r.message !== lastSaid) { lastSaid = r.message; log.info('MHD map watch: ' + r.message); }
-                if (r.ok) lastSaid = '';
-            }).catch((e) => { hold = false; if (diag) diag.quiet = false; if (!warned) { warned = true; log.warn('MHD map: ' + (e && e.message || e)); } });
+                if (!r.ok && r.message !== lastSaid) { lastSaid = r.message; log.info('MHD map watch: ' + r.message + (r.step !== 'refused' ? ' (' + good + ' good reads before it)' : '')); }
+                if (r.ok) { lastSaid = ''; good++; } else if (r.step !== 'refused') good = 0;
+            }).catch((e) => { hold = false; watchEnd = Date.now(); if (diag) diag.quiet = false; if (!warned) { warned = true; log.warn('MHD map: ' + (e && e.message || e)); } });
         } catch (e) { /* next tick */ }
     };
     const timer = setInterval(tick, 5000);
@@ -176,7 +181,7 @@ function mhdCheck(ctx, car, app, log) {
             if (ctx.settings.get('engineLive') !== true) { car.oilP = null; car.lam = null; return; }
             if (app.paused || app.shown === null || (car.mode !== 'sport' && car.mode !== 'sportplus')) return;
             if (live && live.off) return;
-            if (hold || (probe && probe.busy)) return;          // the MHD read has the line
+            if (hold || (probe && probe.busy) || Date.now() - watchEnd < QUIET_MS) return;          // the MHD read has the line, or has just had it
             make().then(() => {
                 if (!live) live = new liveJs.Live({ send: liveJs.fromDiag(diag), log: log, vehicle: () => (typeof car.condition === 'number' ? car.condition : null) });
                 if (hold || (probe && probe.busy)) return null;
@@ -240,8 +245,9 @@ function boot(ctx) {
         const w = car.watches();
         Object.keys(w).forEach((iface) => {
             try {
+                // (the cruise control's display data is read every 5 s too: a set speed that does not change sends nothing, and one not heard for 15 s is no longer shown)
                 // (the cluster's own values, fuel, range and units among them, are not always sent on change: read once a minute too; fuel and range move slowly)
-                Promise.resolve(ctx.signals.watch(iface, '1', w[iface], ctx.log, /KombiIF$/.test(iface) ? { pollMs: 60000 } : undefined))
+                Promise.resolve(ctx.signals.watch(iface, '1', w[iface], ctx.log, /KombiIF$/.test(iface) ? { pollMs: 60000 } : /DisplayDataServer2?$/.test(iface) ? { pollMs: 5000 } : undefined))
                     .then((s) => ctx.log.info('signal ' + iface.split('.').pop() + (s && s.error ? ': ' + s.error : ' subscribed')))
                     .catch((e) => log.warn('signal ' + iface + ': ' + (e && e.message || e)));
             } catch (e) { log.warn('signal ' + iface + ': ' + (e && e.message || e)); }
